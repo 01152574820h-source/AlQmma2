@@ -90,6 +90,7 @@ import com.example.data.WatchAndDownloadStore
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaGradientButton
+import com.example.ui.components.AlQimmaSubjectBannerCard
 import com.example.ui.components.YouTubeThumbnailImage
 import com.example.ui.components.accentTextColor
 import com.example.ui.theme.AccentCoral
@@ -137,6 +138,7 @@ fun HomeScreen(
     onOpenTrending: () -> Unit = onOpenLearn,
     onOpenGlobalSearch: () -> Unit = {},
     onOpenIntelligence: () -> Unit = {},
+    onOpenQuranAzkar: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val showOwnerEntry = isAdmin && !previewAsStudent
@@ -239,7 +241,7 @@ fun HomeScreen(
                         shape = RoundedCornerShape(26.dp),
                         border = BorderStroke(
                             width = if (hasPro) 2.dp else 1.dp,
-                            color = if (hasPro) QimmaGold else QimmaGold.copy(alpha = 0.34f),
+                            color = if (hasPro) QimmaGold else QimmaElectric.copy(alpha = 0.35f),
                         ),
                         color = Color.Transparent,
                         shadowElevation = if (hasPro) 12.dp else 6.dp,
@@ -655,42 +657,33 @@ fun HomeScreen(
                 }
             }
 
-            // 5. Horizontal Subject Quick Strip
+            // 5. Atmospheric Subject Banner Cards Strip
             if (mySubjects.isNotEmpty()) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "موادك الدراسية",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeaderRow(
+                            title = "المواد الدراسية",
+                            actionLabel = "استعراض الكل",
+                            onAction = onOpenLearn,
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(mySubjects) { subj ->
-                                Surface(
-                                    onClick = onOpenLearn,
-                                    shape = RoundedCornerShape(100.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.3f)),
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Rounded.MenuBook,
-                                            contentDescription = null,
-                                            tint = accentTextColor(),
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = subj,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
+                                val lessonCount = myLessons.count { it.subject == subj }
+                                val subjAccent = when {
+                                    subj.contains("كيمياء") -> AccentCoral
+                                    subj.contains("أحياء") || subj.contains("احياء") -> AccentEmerald
+                                    subj.contains("رياض") -> QimmaGold
+                                    subj.contains("عرب") -> AccentRose
+                                    else -> QimmaElectric
                                 }
+                                AlQimmaSubjectBannerCard(
+                                    subject = subj,
+                                    subtitle = "$lessonCount محاضرة متاحة",
+                                    imageRes = subjectBannerRes(subj),
+                                    accent = subjAccent,
+                                    onClick = onOpenLearn,
+                                    modifier = Modifier.width(210.dp),
+                                )
                             }
                         }
                     }
@@ -892,8 +885,16 @@ fun HomeScreen(
                         title = "لوحة ذكائك",
                         subtitle = "تقدمك وتوصياتك",
                         icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                        accent = QimmaGold,
+                        accent = AccentViolet,
                         onClick = onOpenIntelligence,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactToolChip(
+                        title = "القرآن والأذكار",
+                        subtitle = "الورد والعدّاد",
+                        icon = Icons.AutoMirrored.Rounded.MenuBook,
+                        accent = QimmaPrimary,
+                        onClick = onOpenQuranAzkar,
                         modifier = Modifier.weight(1f),
                     )
                 }

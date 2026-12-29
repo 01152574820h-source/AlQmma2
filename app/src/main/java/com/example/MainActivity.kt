@@ -146,6 +146,7 @@ import com.example.ui.screens.NibrasScreen
 import com.example.ui.screens.OfflineDownloadsScreen
 import com.example.ui.screens.OwnerDashboardScreen
 import com.example.ui.screens.ParentModeScreen
+import com.example.ui.screens.QuranAzkarScreen
 import com.example.ui.screens.RedeemCodeDialog
 import com.example.ui.screens.ShortsFeedContent
 import com.example.ui.screens.StudyToolsScreen
@@ -731,6 +732,7 @@ private fun AuthenticatedShell(
     var showOfflineHub by rememberSaveable { mutableStateOf(false) }
     var showGlobalSearch by rememberSaveable { mutableStateOf(false) }
     var showIntelligence by rememberSaveable { mutableStateOf(false) }
+    var showQuranAzkar by rememberSaveable { mutableStateOf(false) }
     var showRedeemDialog by remember { mutableStateOf(false) }
     var showPlansSheet by remember { mutableStateOf(false) }
     var localMeta by remember(uid, isAdmin) {
@@ -768,7 +770,7 @@ private fun AuthenticatedShell(
     }
 
     val showOwnerOverlay = showOwnerDashboard && isAdmin
-    val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode || showMistakesBank || showTrendingFeed || showOfflineHub || showGlobalSearch || showIntelligence
+    val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode || showMistakesBank || showTrendingFeed || showOfflineHub || showGlobalSearch || showIntelligence || showQuranAzkar
     val hideChromeForFullScreenMedia = activeLesson != null && selectedTab == TAB_VIDEOS
 
     // Return to Home on back press when viewing secondary tabs (Videos handles its own internal stack)
@@ -784,6 +786,7 @@ private fun AuthenticatedShell(
             toolsInitialTab = null
             supportInitialTab = null
             showParentMode = false
+            showQuranAzkar = false
             selectedTab = item.tabIndex
         }
     }
@@ -956,6 +959,14 @@ private fun AuthenticatedShell(
                         onBack = { showIntelligence = false },
                     )
                 }
+            } else if (showQuranAzkar) {
+                Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
+                    QuranAzkarScreen(
+                        accountKey = uid,
+                        onBack = { showQuranAzkar = false },
+                        onNotify = { m -> scope.launch { snackbarHostState.showSnackbar(m) } },
+                    )
+                }
             } else if (showMistakesBank) {
                 Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
                     MistakesBankScreen(
@@ -1084,6 +1095,7 @@ private fun AuthenticatedShell(
                                             onOpenTrending = { showTrendingFeed = true },
                                             onOpenGlobalSearch = { showGlobalSearch = true },
                                             onOpenIntelligence = { showIntelligence = true },
+                                            onOpenQuranAzkar = { showQuranAzkar = true },
                                         )
 
                                         TAB_VIDEOS -> LearnScreen(

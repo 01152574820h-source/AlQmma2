@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -70,8 +71,10 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.TextDecrease
 import androidx.compose.material.icons.rounded.TextIncrease
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1499,6 +1502,8 @@ fun InAppPdfViewerScreen(
     onBack: () -> Unit,
     onNotify: (String) -> Unit = {},
     onOpenCompanionVideo: ((String) -> Unit)? = null,
+    hasPro: Boolean = false,
+    onOpenPlans: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -1520,14 +1525,18 @@ fun InAppPdfViewerScreen(
     var pdfProgress by remember(item.id) { mutableFloatStateOf(0f) }
     var pdfError by remember(item.id) { mutableStateOf<String?>(null) }
 
-    var savedOffline by remember(item.id) {
-        mutableStateOf(cachedPdfFile != null || WatchAndDownloadStore.isLibrarySavedOffline(context, item.id))
+    var savedOffline by remember(item.id, hasPro) {
+        mutableStateOf(
+            hasPro && (cachedPdfFile != null || WatchAndDownloadStore.isLibrarySavedOffline(context, item.id))
+        )
     }
+    var showSubRequiredDialog by remember { mutableStateOf(false) }
     var fontSizeSp by remember { mutableIntStateOf(16) }
     var pdfZoom by remember { mutableFloatStateOf(1f) }
 
-    // Auto-download real PDF into private app cache on open for instant native rendering
-    LaunchedEffect(item.id, item.pdfUrl) {
+    // Stream/cache real PDF temporarily inside private app viewer for instant native rendering.
+    // Permanent offline download flag (`savedOffline`) is granted strictly to active subscribers.
+    LaunchedEffect(item.id, item.pdfUrl, hasPro) {
         if (canDownloadRealPdf && cachedPdfFile == null && !pdfDownloading) {
             pdfDownloading = true
             pdfError = null
@@ -1538,7 +1547,7 @@ fun InAppPdfViewerScreen(
                 onProgress = { pdfProgress = it },
             ).onSuccess { file ->
                 cachedPdfFile = file
-                savedOffline = true
+                if (hasPro) savedOffline = true
                 pdfDownloading = false
             }.onFailure { err ->
                 pdfDownloading = false
@@ -1590,7 +1599,13 @@ fun InAppPdfViewerScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Icon(Icons.Rounded.Security, contentDescription = null, tint = StatusSuccessDark, modifier = Modifier.size(12.dp))
                             Text(
-                                text = "${item.subject} • ${if (cachedPdfFile != null) "PDF محفوظ أوفلاين" else "${item.pagesCount} صفحة"} • محمي",
+                                text = "${item.subject} • ${
+                                    when {
+                                        cachedPdfFile != null && hasPro -> "PDF محفوظ أوفلاين"
+                                        cachedPdfFile != null -> "معاينة داخل التطبيق"
+                                        else -> "${item.pagesCount} صفحة"
+                                    }
+                                } • محمي",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1647,7 +1662,7 @@ fun InAppPdfViewerScreen(
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = Color.Transparent,
-                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, QimmaElectric.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(22.dp))
@@ -1655,9 +1670,9 @@ fun InAppPdfViewerScreen(
                     ) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AlQimmaBadge(text = item.subject, containerColor = QimmaGold.copy(0.22f), contentColor = QimmaGold)
+                                AlQimmaBadge(text = item.subject, containerColor = QimmaElectric.copy(0.22f), contentColor = QimmaElectric)
                                 AlQimmaBadge(
-                                    text = if (savedOffline) "محفوظة أوفلاين ✓" else "مذكرة رقمية سريعة",
+                                    text = if (savedOffline) "محفوظة أوفلاين ✓" else "معاينة داخل التطبيق",
                                     containerColor = if (savedOffline) StatusSuccessDark.copy(0.25f) else Color.White.copy(0.14f),
                                     contentColor = if (savedOffline) StatusSuccessDark else Color.White,
                                     icon = if (savedOffline) Icons.Rounded.BookmarkAdded else Icons.AutoMirrored.Rounded.MenuBook,
@@ -1738,10 +1753,22 @@ fun InAppPdfViewerScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AlQimmaGradientButton(
-                    text = if (savedOffline) "محفوظة داخل التطبيق ✓" else "حفظ أوفلاين داخل التطبيق",
-                    icon = if (savedOffline) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                    goldAccent = !savedOffline,
+                    text = when {
+                        !hasPro -> "تنزيل أوفلاين (للمشتركين)"
+                        savedOffline -> "محفوظة داخل التطبيق ✓"
+                        else -> "حفظ أوفلاين داخل التطبيق"
+                    },
+                    icon = when {
+                        !hasPro -> Icons.Rounded.Lock
+                        savedOffline -> Icons.Rounded.DownloadDone
+                        else -> Icons.Rounded.Download
+                    },
+                    goldAccent = false,
                     onClick = {
+                        if (!hasPro) {
+                            showSubRequiredDialog = true
+                            return@AlQimmaGradientButton
+                        }
                         if (canDownloadRealPdf && cachedPdfFile == null) {
                             pdfDownloading = true
                             scope.launch {
@@ -1768,7 +1795,7 @@ fun InAppPdfViewerScreen(
                                 .onFailure { onNotify("تعذّر الحفظ حالياً") }
                         }
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).testTag("pdf_viewer_download_button"),
                 )
                 if (onOpenCompanionVideo != null && MediaUrlHelper.extractYouTubeVideoId(item.pdfUrl) != null) {
                     OutlinedButton(
@@ -1781,5 +1808,36 @@ fun InAppPdfViewerScreen(
                 }
             }
         }
+    }
+
+    if (showSubRequiredDialog) {
+        AlertDialog(
+            onDismissRequest = { showSubRequiredDialog = false },
+            icon = { Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = QimmaPrimary) },
+            title = { Text("التنزيل أوفلاين متاح للمشتركين", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Text(
+                    "يمكنك فتح وقراءة الملفات المجانية بالكامل داخل التطبيق في أي وقت، أما تنزيل الملفات وحفظها للوصول بدون إنترنت فهو ميزة حصرية للمشتركين النشطين."
+                )
+            },
+            confirmButton = {
+                AlQimmaGradientButton(
+                    text = "استعراض الباقات",
+                    onClick = {
+                        showSubRequiredDialog = false
+                        onOpenPlans()
+                    },
+                    modifier = Modifier.testTag("pdf_gate_plans_button"),
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSubRequiredDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("متابعة المعاينة")
+                }
+            },
+        )
     }
 }

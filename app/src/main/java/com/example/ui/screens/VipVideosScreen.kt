@@ -118,8 +118,10 @@ fun subjectBannerRes(subject: String): Int = when {
     subject.contains("عرب") -> R.drawable.img_subj_arabic_1798360641396
     subject.contains("إنجليز") || subject.contains("انجليز") -> R.drawable.img_subj_english_1798360642033
     subject.contains("فيزياء") -> R.drawable.img_subj_physics_1798360641662
+    subject.contains("كيمياء") -> R.drawable.img_subj_chemistry_clean_1798535377315
+    subject.contains("أحياء") || subject.contains("احياء") -> R.drawable.img_subj_biology_1798535361963
     subject.contains("رياض") -> R.drawable.img_subj_math_1798360641864
-    else -> R.drawable.img_hero_alqimma_1798324064479
+    else -> R.drawable.img_exam_trophy_hero_1798535362228
 }
 
 private fun subjectAccentColor(subject: String): Color = when {
@@ -1551,19 +1553,16 @@ private fun FreeYouTubeVideosScreen(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(100.dp),
-                                color = if (locked) QimmaGold else StatusSuccessDark,
+                            Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(10.dp),
                             ) {
-                                Text(
-                                    text = if (locked) "VIP" else "YouTube مجاني",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (locked) NavyDeep else Color.White,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                AlQimmaBadge(
+                                    text = if (locked) "مدفوع" else "مجاني",
+                                    containerColor = if (locked) AccentCoral else StatusSuccessDark,
+                                    contentColor = Color.White,
+                                    icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.WorkspacePremium,
                                 )
                             }
                         }

@@ -683,3 +683,124 @@ fun AlQimmaErrorState(
         }
     }
 }
+
+/**
+ * Circular emerald performance ring inspired by the Exams mastery showcase card.
+ */
+@Composable
+fun AlQimmaPerformanceRing(
+    percent: Int,
+    modifier: Modifier = Modifier,
+    ringSize: Dp = 84.dp,
+    strokeWidth: Dp = 9.dp,
+    activeColor: Color = StatusSuccessDark,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) {
+    val safePct = percent.coerceIn(0, 100)
+    val animated by animateFloatAsState(
+        targetValue = safePct / 100f,
+        animationSpec = tween(durationMillis = 750),
+        label = "perf_ring",
+    )
+    Box(
+        modifier = modifier.size(ringSize),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = strokeWidth.toPx()
+            val inset = stroke / 2f
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            drawArc(
+                brush = Brush.sweepGradient(listOf(activeColor, activeColor.copy(alpha = 0.72f), activeColor)),
+                startAngle = -90f,
+                sweepAngle = (animated * 360f).coerceAtLeast(10f),
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+        Text(
+            text = "$safePct%",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
+ * Atmospheric glowing navy subject banner card with bundled art on the left
+ * and crisp white Arabic typography on the right.
+ */
+@Composable
+fun AlQimmaSubjectBannerCard(
+    subject: String,
+    subtitle: String,
+    @DrawableRes imageRes: Int,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = NavyDeep,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
+        shadowElevation = 5.dp,
+        modifier = modifier.height(100.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AlQimmaDrawableImage(
+                resId = imageRes,
+                contentDescription = subject,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0.0f to NavyDeep.copy(alpha = 0.92f),
+                                0.48f to NavyDeep.copy(alpha = 0.62f),
+                                1.0f to Color.Transparent,
+                            )
+                        )
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = subject,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.86f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+

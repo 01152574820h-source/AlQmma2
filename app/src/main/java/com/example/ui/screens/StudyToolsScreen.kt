@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +68,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -158,6 +160,8 @@ fun StudyToolsScreen(
             onBack = { activeNote = null },
             onNotify = onNotify,
             onOpenCompanionVideo = { url -> videoPlayerUrl = url },
+            hasPro = hasPro,
+            onOpenPlans = onOpenPlans,
         )
         videoPlayerUrl?.let { url ->
             EmbeddedVideoSheet(
@@ -257,6 +261,7 @@ private fun LibraryTab(
     var searchQuery by remember { mutableStateOf("") }
     var filterMyGrade by remember { mutableStateOf(true) }
     var showOfflineOnly by remember { mutableStateOf(false) }
+    var showDownloadGateDialog by remember { mutableStateOf(false) }
     val savedFlags = remember { mutableStateMapOf<String, Boolean>() }
 
     when (libraryState) {
@@ -383,7 +388,7 @@ private fun LibraryTab(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            "${item.teacherName} • ${item.pagesCount} صفحة • معاينة وتنزيل داخل التطبيق",
+                                            "${item.teacherName} • ${item.pagesCount} صفحة • ${if (hasPro) "معاينة وتنزيل أوفلاين" else "معاينة مجانية • التنزيل للمشتركين"}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -391,6 +396,10 @@ private fun LibraryTab(
                                     if (!locked) {
                                         IconButton(
                                             onClick = {
+                                                if (!hasPro) {
+                                                    showDownloadGateDialog = true
+                                                    return@IconButton
+                                                }
                                                 WatchAndDownloadStore.downloadLibraryItem(context, item)
                                                     .onSuccess { msg ->
                                                         savedFlags[item.id] = true
@@ -403,9 +412,21 @@ private fun LibraryTab(
                                             modifier = Modifier.testTag("library_download_${item.id}"),
                                         ) {
                                             Icon(
-                                                imageVector = if (isSaved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                                                contentDescription = if (isSaved) "محفوظة" else "تنزيل المذكرة",
-                                                tint = if (isSaved) StatusSuccessDark else QimmaGold,
+                                                imageVector = when {
+                                                    !hasPro -> Icons.Rounded.Lock
+                                                    isSaved -> Icons.Rounded.DownloadDone
+                                                    else -> Icons.Rounded.Download
+                                                },
+                                                contentDescription = when {
+                                                    !hasPro -> "التنزيل متاح للمشتركين"
+                                                    isSaved -> "محفوظة"
+                                                    else -> "تنزيل المذكرة"
+                                                },
+                                                tint = when {
+                                                    !hasPro -> QimmaPrimary
+                                                    isSaved -> StatusSuccessDark
+                                                    else -> QimmaElectric
+                                                },
                                             )
                                         }
                                     }
@@ -416,6 +437,37 @@ private fun LibraryTab(
                 }
             }
         }
+    }
+
+    if (showDownloadGateDialog) {
+        AlertDialog(
+            onDismissRequest = { showDownloadGateDialog = false },
+            icon = { Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = QimmaPrimary) },
+            title = { Text("تنزيل الملفات للمشتركين فقط", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Text(
+                    "يمكنك فتح ومعاينة المذكرات المجانية داخل التطبيق بحرية، بينما يقتصر تنزيل الملفات وحفظها للعمل بدون إنترنت على المشتركين النشطين."
+                )
+            },
+            confirmButton = {
+                AlQimmaGradientButton(
+                    text = "الانتقال للباقات",
+                    onClick = {
+                        showDownloadGateDialog = false
+                        onOpenRedeemCode()
+                    },
+                    modifier = Modifier.testTag("library_download_gate_plans"),
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDownloadGateDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("إغلاق")
+                }
+            },
+        )
     }
 }
 

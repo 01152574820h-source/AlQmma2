@@ -109,6 +109,14 @@ fun AuthScreen(
     val slides = remember {
         listOf(
             OnboardingSlide(
+                badge = "القمة • ALQIMMA",
+                title = "مستقبلك يبدأ من هنا..",
+                subtitle = "منصة الثانوية العامة والبكالوريا المصرية — شروحات مدمجة، مذكرات محمية، ومساعد ذكي مخصص لصفك.",
+                icon = Icons.Rounded.VerifiedUser,
+                bannerRes = R.drawable.img_alqimma_crown_hero_1798535361554,
+                accent = QimmaGold,
+            ),
+            OnboardingSlide(
                 badge = "مشاهدة ذكية داخل التطبيق",
                 title = "فيديوهات وشورتس بدون ما تطلع بره",
                 subtitle = "شاهد شروحاتك ومقاطع المراجعة السريعة داخل التطبيق مع تسجيل تلقائي لوقت المذاكرة ورفع ترتيبك في الدفعة.",

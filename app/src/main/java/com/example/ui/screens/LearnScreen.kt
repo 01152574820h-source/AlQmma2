@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.UiState
 import com.example.data.AccessLevel
 import com.example.data.BaccalaureateTrack
@@ -77,19 +78,24 @@ import com.example.data.Track
 import com.example.data.UserProfile
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
+import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.AlQimmaErrorState
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
+import com.example.ui.components.AlQimmaPerformanceRing
 import com.example.ui.components.AlQimmaQuestionJumpStrip
 import com.example.ui.components.AlQimmaSearchBar
 import com.example.ui.components.AlQimmaStatTile
 import com.example.ui.components.InAppVideoPlayerScreen
 import com.example.ui.components.accentTextColor
+import com.example.ui.theme.AccentCoral
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.StatusDangerDark
+import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusSuccessDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -277,8 +283,115 @@ fun LearnScreen(
                         } else {
                             LazyColumn(
                                 contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
+                                // Featured Royal Navy & Golden Trophy Exam Hero Banner
+                                val featuredExam = filtered.first()
+                                val featuredLocked = featuredExam.accessEnum == AccessLevel.PRO && !hasPro
+                                item {
+                                    Surface(
+                                        onClick = { if (featuredLocked) onOpenRedeemCode() else onSelectExam(featuredExam) },
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = NavyDeep,
+                                        border = BorderStroke(1.2.dp, QimmaElectric.copy(alpha = 0.5f)),
+                                        shadowElevation = 6.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(174.dp),
+                                    ) {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            AlQimmaDrawableImage(
+                                                resId = R.drawable.img_exam_trophy_hero_1798535362228,
+                                                contentDescription = featuredExam.title,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                            colorStops = arrayOf(
+                                                                0.0f to NavyDeep.copy(alpha = 0.94f),
+                                                                0.56f to NavyDeep.copy(alpha = 0.72f),
+                                                                1.0f to Color.Transparent,
+                                                            )
+                                                        )
+                                                    ),
+                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterStart)
+                                                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                                                    .fillMaxWidth(0.68f),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = featuredExam.title,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color.White,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = "${featuredExam.questionCount} سؤال • ${featuredExam.durationMinutes} دقيقة",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = Color.White.copy(alpha = 0.85f),
+                                                )
+                                                AlQimmaGradientButton(
+                                                    text = if (featuredLocked) "افتح الاختبار" else "ابدأ الاختبار",
+                                                    icon = if (featuredLocked) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
+                                                    goldAccent = false,
+                                                    onClick = { if (featuredLocked) onOpenRedeemCode() else onSelectExam(featuredExam) },
+                                                    modifier = Modifier.heightIn(min = 48.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Performance Ring Statistics Card (from real attempts!)
+                                val avgPerf = if (attempts.isNotEmpty()) attempts.map { it.percent }.average().toInt() else 0
+                                val perfStatus = when {
+                                    attempts.isEmpty() -> "ابدأ أول اختبار"
+                                    avgPerf >= 85 -> "ممتاز"
+                                    avgPerf >= 70 -> "جيد جداً"
+                                    avgPerf >= 55 -> "جيد"
+                                    else -> "يحتاج مراجعة"
+                                }
+                                item {
+                                    AlQimmaCard(borderColor = QimmaPrimary.copy(alpha = 0.28f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "إحصائياتي",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                )
+                                                Text(
+                                                    text = "معدل الأداء",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Text(
+                                                    text = perfStatus,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = if (attempts.isEmpty()) QimmaPrimary else if (avgPerf >= 70) StatusSuccess else QimmaGold,
+                                                )
+                                            }
+                                            AlQimmaPerformanceRing(
+                                                percent = avgPerf,
+                                                activeColor = if (avgPerf >= 70 || attempts.isEmpty()) StatusSuccessDark else QimmaGold,
+                                            )
+                                        }
+                                    }
+                                }
+
                                 items(filtered, key = { it.id }) { exam ->
                                     val locked = exam.accessEnum == AccessLevel.PRO && !hasPro
                                     AlQimmaCard(
@@ -293,9 +406,12 @@ fun LearnScreen(
                                                 AlQimmaBadge(text = exam.subject)
                                                 AlQimmaBadge(text = exam.gradeEnum.labelAr)
                                             }
-                                            if (locked) {
-                                                Icon(Icons.Rounded.Lock, contentDescription = "للمشتركين", tint = QimmaGold)
-                                            }
+                                            AlQimmaBadge(
+                                                text = if (locked) "مدفوع" else "مجاني",
+                                                containerColor = if (locked) AccentCoral else StatusSuccess,
+                                                contentColor = Color.White,
+                                                icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.WorkspacePremium,
+                                            )
                                         }
                                         Spacer(Modifier.height(10.dp))
                                         Text(exam.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

@@ -183,16 +183,16 @@ fun AccountScreen(
                             shape = RoundedCornerShape(24.dp),
                             color = Color.Transparent,
                             border = BorderStroke(
-                                width = if (hasPro) 2.dp else 1.dp,
-                                color = if (hasPro) QimmaGold else QimmaGold.copy(0.32f),
+                                width = if (hasPro) 2.dp else 1.5.dp,
+                                color = if (hasPro) QimmaGold else QimmaGold.copy(0.45f),
                             ),
-                            shadowElevation = if (hasPro) 10.dp else 4.dp,
+                            shadowElevation = if (hasPro) 12.dp else 6.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        if (hasPro) listOf(Color(0xFF2B220C), QimmaPrimaryDeep, NavyDeep)
+                                        if (hasPro) listOf(NavyDeep, QimmaPrimaryDeep, Color(0xFF3E2D0A))
                                         else listOf(QimmaPrimary, QimmaPrimaryDeep, NavyDeep)
                                     )
                                 ),
@@ -205,7 +205,7 @@ fun AccountScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         AlQimmaBadge(
-                                            text = "عضوية القمة VIP الذهبية مفعّلة",
+                                            text = "مشترك مميز",
                                             containerColor = QimmaGold,
                                             contentColor = NavyDeep,
                                             icon = Icons.Rounded.WorkspacePremium,

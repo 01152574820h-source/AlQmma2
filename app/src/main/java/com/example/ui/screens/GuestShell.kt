@@ -155,6 +155,7 @@ fun GuestModeContent(
     var showTrendingFeed by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var showIntelligence by remember { mutableStateOf(false) }
+    var showQuranAzkar by remember { mutableStateOf(false) }
     var academicProfile by remember(accountId, guestProfile.system, guestProfile.grade, guestProfile.track, guestProfile.baccalaureateTrack, guestProfile.selectedBacElective) {
         mutableStateOf(
             EducationalIdentityEngine.loadProfile(
@@ -210,6 +211,7 @@ fun GuestModeContent(
         showOfflineHub ||
         showGlobalSearch ||
         showIntelligence ||
+        showQuranAzkar ||
         (showOwnerDashboard && isLocalOwner)
 
     BackHandler(enabled = !hasOverlay && selectedTab != 0) {
@@ -550,6 +552,12 @@ fun GuestModeContent(
             onOpenAcademicSetup = { showIntelligence = false; onSelectTab(4) },
             onBack = { showIntelligence = false },
         )
+    } else if (showQuranAzkar) {
+        QuranAzkarScreen(
+            accountKey = accountId,
+            onBack = { showQuranAzkar = false },
+            onNotify = onNotify,
+        )
     } else if (showParentMode) {
         ParentModeScreen(
             profile = asUserProfile,
@@ -656,6 +664,7 @@ fun GuestModeContent(
                             onOpenTrending = { showTrendingFeed = true },
                             onOpenGlobalSearch = { showGlobalSearch = true },
                             onOpenIntelligence = { showIntelligence = true },
+                            onOpenQuranAzkar = { showQuranAzkar = true },
                         )
 
                         1 -> LearnScreen(
