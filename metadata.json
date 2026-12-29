@@ -1,0 +1,6 @@
+{
+  "name": "القمة",
+  "description": "منصة تعليمية شاملة للمرحلة الثانوية في مصر مع لوحة تحكم المالك، مولد أكواد الاشتراكات، المجموعات والقنوات، الامتحانات، والمساعد الذكي نبراس.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

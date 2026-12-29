@@ -1,0 +1,394 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted database record marking an admin/owner UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Admin Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Admin display name." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student or admin profile document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string" },
+        "grade": { "type": "string", "enum": ["FIRST", "SECOND", "THIRD"] },
+        "track": { "type": "string", "enum": ["GENERAL", "SCIENCE", "MATH", "LITERARY"] },
+        "school": { "type": "string" },
+        "role": { "type": "string", "enum": ["STUDENT", "TEACHER", "ADMIN"] },
+        "planTier": { "type": "string", "enum": ["FREE", "MONTHLY", "TERM", "YEARLY", "SUBJECT"] },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "lastRedeemedCode": { "type": "string" },
+        "subscriptionExpiresAt": { "type": "string", "format": "date-time" },
+        "xp": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "lessonsCompleted": { "type": "integer" },
+        "examsTaken": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "grade", "track", "role", "planTier", "accountStatus", "xp", "streakDays", "lessonsCompleted", "examsTaken", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII leaderboard ranking row.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "grade": { "type": "string", "enum": ["FIRST", "SECOND", "THIRD"] },
+        "track": { "type": "string", "enum": ["GENERAL", "SCIENCE", "MATH", "LITERARY"] },
+        "xp": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "grade", "track", "xp", "streakDays", "visibility", "updatedAt"]
+    },
+    "SubscriptionCode": {
+      "title": "SubscriptionCode",
+      "description": "Owner-generated subscription activation code.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "planTier": { "type": "string", "enum": ["MONTHLY", "TERM", "YEARLY", "SUBJECT"] },
+        "durationDays": { "type": "integer" },
+        "subjectScope": { "type": "string" },
+        "gradeScope": { "type": "string", "enum": ["ALL", "FIRST", "SECOND", "THIRD"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "USED", "REVOKED"] },
+        "batchName": { "type": "string" },
+        "note": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "usedByUid": { "type": "string" },
+        "usedByName": { "type": "string" },
+        "usedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["code", "planTier", "durationDays", "subjectScope", "gradeScope", "status", "batchName", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Secondary school video or PDF lesson managed by the owner.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "unitName": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "grade": { "type": "string", "enum": ["FIRST", "SECOND", "THIRD"] },
+        "track": { "type": "string", "enum": ["GENERAL", "SCIENCE", "MATH", "LITERARY"] },
+        "durationMinutes": { "type": "integer" },
+        "videoUrl": { "type": "string" },
+        "pdfUrl": { "type": "string" },
+        "summary": { "type": "string" },
+        "accessLevel": { "type": "string", "enum": ["FREE", "PRO"] },
+        "visibility": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "orderIndex": { "type": "integer" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subject", "unitName", "teacherName", "grade", "track", "durationMinutes", "accessLevel", "visibility", "orderIndex", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Timed interactive exam with multiple-choice questions.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "grade": { "type": "string", "enum": ["FIRST", "SECOND", "THIRD"] },
+        "track": { "type": "string", "enum": ["GENERAL", "SCIENCE", "MATH", "LITERARY"] },
+        "durationMinutes": { "type": "integer" },
+        "passPercent": { "type": "integer" },
+        "accessLevel": { "type": "string", "enum": ["FREE", "PRO"] },
+        "visibility": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "questionCount": { "type": "integer" },
+        "questions": { "type": "array" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subject", "grade", "track", "durationMinutes", "passPercent", "accessLevel", "visibility", "questionCount", "questions", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Student exam submission stored under /users/{userId}/attempts.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "examTitle": { "type": "string" },
+        "subject": { "type": "string" },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "percent": { "type": "integer" },
+        "passed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "examTitle", "subject", "score", "totalQuestions", "percent", "passed", "createdAt"]
+    },
+    "Community": {
+      "title": "Community",
+      "description": "Study group or broadcast channel managed by owner.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "communityType": { "type": "string", "enum": ["GROUP", "CHANNEL"] },
+        "grade": { "type": "string", "enum": ["ALL", "FIRST", "SECOND", "THIRD"] },
+        "subject": { "type": "string" },
+        "pinnedNotice": { "type": "string" },
+        "accessLevel": { "type": "string", "enum": ["FREE", "PRO"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "ARCHIVED"] },
+        "memberCount": { "type": "integer" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "communityType", "grade", "subject", "accessLevel", "visibility", "memberCount", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CommunityMessage": {
+      "title": "CommunityMessage",
+      "description": "Message or channel broadcast inside a community.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "communityType": { "type": "string", "enum": ["GROUP", "CHANNEL"] },
+        "communityVisibility": { "type": "string", "enum": ["PUBLIC", "ARCHIVED"] },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["STUDENT", "TEACHER", "ADMIN"] },
+        "body": { "type": "string" },
+        "attachmentLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "communityType", "communityVisibility", "authorUid", "authorName", "authorRole", "body", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Platform notice, live session, or subscription offer.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["ANNOUNCEMENT", "LIVE", "OFFER"] },
+        "grade": { "type": "string", "enum": ["ALL", "FIRST", "SECOND", "THIRD"] },
+        "linkUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SCHEDULED", "ENDED"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "HIDDEN"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "grade", "status", "visibility", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "StudyTask": {
+      "title": "StudyTask",
+      "description": "Personal student study plan item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "dueLabel": { "type": "string" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subject", "dueLabel", "priority", "completed", "createdAt", "updatedAt"]
+    },
+    "LibraryItem": {
+      "title": "LibraryItem",
+      "description": "Protected PDF summary/note managed by owner.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "grade": { "type": "string", "enum": ["ALL", "FIRST", "SECOND", "THIRD"] },
+        "teacherName": { "type": "string" },
+        "description": { "type": "string" },
+        "pagesCount": { "type": "integer" },
+        "pdfUrl": { "type": "string" },
+        "accessLevel": { "type": "string", "enum": ["FREE", "PRO"] },
+        "visibility": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subject", "grade", "teacherName", "description", "pagesCount", "accessLevel", "visibility", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "StudyShort": {
+      "title": "StudyShort",
+      "description": "Short vertical study reel / quick revision clip.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "grade": { "type": "string", "enum": ["ALL", "FIRST", "SECOND", "THIRD"] },
+        "teacherName": { "type": "string" },
+        "durationSec": { "type": "integer" },
+        "keyTakeaway": { "type": "string" },
+        "youtubeUrl": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subject", "grade", "teacherName", "durationSec", "keyTakeaway", "likesCount", "visibility", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Competition": {
+      "title": "Competition",
+      "description": "Subject tournament with timed quiz and live ranking.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "grade": { "type": "string", "enum": ["ALL", "FIRST", "SECOND", "THIRD"] },
+        "track": { "type": "string", "enum": ["GENERAL", "SCIENCE", "MATH", "LITERARY"] },
+        "durationMinutes": { "type": "integer" },
+        "prizeBadge": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "UPCOMING", "ENDED"] },
+        "participantCount": { "type": "integer" },
+        "questionCount": { "type": "integer" },
+        "questions": { "type": "array" },
+        "visibility": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subject", "grade", "track", "durationMinutes", "prizeBadge", "status", "participantCount", "questionCount", "questions", "visibility", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CompetitionRanking": {
+      "title": "CompetitionRanking",
+      "description": "Public per-competition student score row.",
+      "type": "object",
+      "properties": {
+        "competitionId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "grade": { "type": "string", "enum": ["FIRST", "SECOND", "THIRD"] },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "percent": { "type": "integer" },
+        "timeTakenSec": { "type": "integer" },
+        "pointsEarned": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["competitionId", "userId", "displayName", "grade", "score", "totalQuestions", "percent", "timeTakenSec", "pointsEarned", "visibility", "updatedAt"]
+    },
+    "TeacherQuestion": {
+      "title": "TeacherQuestion",
+      "description": "Student question routed to teachers/owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "subject": { "type": "string" },
+        "grade": { "type": "string", "enum": ["FIRST", "SECOND", "THIRD"] },
+        "questionText": { "type": "string" },
+        "answerText": { "type": "string" },
+        "answeredByName": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ANSWERED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentName", "subject", "grade", "questionText", "status", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Student technical or subscription support ticket.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "category": { "type": "string", "enum": ["TECHNICAL", "PAYMENT", "CONTENT", "SUGGESTION"] },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "adminReply": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentName", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "AdminMarker" },
+      "description": "Admin UID markers for elevated owner dashboard permissions."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profiles isolated to the owner and admins."
+    },
+    "/users/{userId}/attempts/{attemptId}": {
+      "schema": { "$ref": "ExamAttempt" },
+      "description": "Per-user exam attempt records."
+    },
+    "/users/{userId}/study_tasks/{taskId}": {
+      "schema": { "$ref": "StudyTask" },
+      "description": "Per-user personal study planner tasks."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "LeaderboardEntry" },
+      "description": "Public non-PII student leaderboard rows."
+    },
+    "/subscription_codes/{codeId}": {
+      "schema": { "$ref": "SubscriptionCode" },
+      "description": "Owner-generated subscription activation codes."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "Lesson" },
+      "description": "Educational lessons managed by the owner."
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "Exam" },
+      "description": "Interactive exams managed by the owner."
+    },
+    "/communities/{communityId}": {
+      "schema": { "$ref": "Community" },
+      "description": "Study groups and broadcast channels."
+    },
+    "/communities/{communityId}/messages/{messageId}": {
+      "schema": { "$ref": "CommunityMessage" },
+      "description": "Messages and broadcasts inside communities."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "Announcement" },
+      "description": "Announcements, live stream schedules, and offers."
+    },
+    "/library_items/{itemId}": {
+      "schema": { "$ref": "LibraryItem" },
+      "description": "Protected PDF notes and revision summaries."
+    },
+    "/shorts/{shortId}": {
+      "schema": { "$ref": "StudyShort" },
+      "description": "Quick vertical study videos and revision reels."
+    },
+    "/competitions/{competitionId}": {
+      "schema": { "$ref": "Competition" },
+      "description": "Timed subject competitions and tournaments."
+    },
+    "/competitions/{competitionId}/rankings/{userId}": {
+      "schema": { "$ref": "CompetitionRanking" },
+      "description": "Public rankings for each competition."
+    },
+    "/teacher_questions/{questionId}": {
+      "schema": { "$ref": "TeacherQuestion" },
+      "description": "Ask-the-teacher student questions and replies."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "SupportTicket" },
+      "description": "Technical and subscription support tickets."
+    }
+  }
+}
