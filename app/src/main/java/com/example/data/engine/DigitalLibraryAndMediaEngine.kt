@@ -14,11 +14,17 @@ enum class LibraryItemCategory(val labelAr: String) {
     LECTURE_ATTACHMENT("مرفق محاضرة"),
 }
 
-enum class VideoQualityPref(val labelAr: String, val youtubeVq: String) {
-    AUTO("تلقائية حسب الشبكة", "auto"),
-    LOW_DATA_360P("توفير البيانات (360p)", "medium"),
-    BALANCED_480P("متوازنة (480p)", "large"),
-    HD_720P("جودة عالية (720p)", "hd720"),
+enum class VideoQualityPref(
+    val labelAr: String,
+    val youtubeVq: String,
+    val shortLabelAr: String,
+) {
+    AUTO("تلقائية حسب الشبكة", "auto", "تلقائي"),
+    LOW_240P("موفرة جداً (240p)", "small", "240p"),
+    LOW_DATA_360P("توفير البيانات (360p)", "medium", "360p"),
+    BALANCED_480P("متوازنة (480p)", "large", "480p"),
+    HD_720P("جودة عالية (720p)", "hd720", "720p"),
+    FULL_HD_1080P("فائقة الوضوح (1080p)", "hd1080", "1080p"),
 }
 
 data class VideoTelemetryEvent(

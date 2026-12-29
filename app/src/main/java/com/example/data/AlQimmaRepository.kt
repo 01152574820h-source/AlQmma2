@@ -472,12 +472,18 @@ class AlQimmaRepository(
         authorRole: UserRole,
         body: String,
         attachmentLabel: String = "",
+        replyToMessageId: String = "",
+        replyToAuthorName: String = "",
+        replyToBody: String = "",
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
         val ref = db.collection("communities").document(community.id).collection("messages").document()
         return try {
             val cleanBody = body.trim().take(2000)
             require(cleanBody.isNotEmpty()) { "اكتب نص الرسالة أولاً" }
+            if (authorRole != UserRole.ADMIN && !community.allowLinks && CommunityLinkGuard.containsExternalLink(cleanBody)) {
+                return Result.failure(IllegalArgumentException("إرسال الروابط موقوف في هذه المجموعة إلا بإذن المالك."))
+            }
             val payload = mapOf<String, Any?>(
                 "communityId" to community.id,
                 "communityType" to community.communityType,
@@ -487,6 +493,9 @@ class AlQimmaRepository(
                 "authorRole" to authorRole.name,
                 "body" to cleanBody,
                 "attachmentLabel" to attachmentLabel.trim().take(140).ifBlank { null },
+                "replyToMessageId" to replyToMessageId.trim().take(128).ifBlank { null },
+                "replyToAuthorName" to replyToAuthorName.trim().take(80).ifBlank { null },
+                "replyToBody" to replyToBody.trim().take(200).ifBlank { null },
                 "createdAt" to FieldValue.serverTimestamp(),
             ).filterValues { it != null }
             ref.set(payload).await()
@@ -495,6 +504,58 @@ class AlQimmaRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCommunityMessage(communityId: String, messageId: String): Result<Unit> {
+        val ref = db.collection("communities").document(communityId).collection("messages").document(messageId)
+        return try {
+            requireUserId()
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCommunityAllowLinks(communityId: String, allowLinks: Boolean): Result<Unit> {
+        val ref = db.collection("communities").document(communityId)
+        return try {
+            requireUserId()
+            ref.update(
+                mapOf(
+                    "allowLinks" to allowLinks,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCommunityPinnedNotice(communityId: String, pinnedNotice: String): Result<Unit> {
+        val ref = db.collection("communities").document(communityId)
+        return try {
+            requireUserId()
+            ref.update(
+                mapOf(
+                    "pinnedNotice" to pinnedNotice.trim().take(500),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
             Result.failure(e)
         }
     }
@@ -801,6 +862,7 @@ class AlQimmaRepository(
         subject: String,
         pinnedNotice: String,
         accessLevel: AccessLevel,
+        allowLinks: Boolean = false,
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
         val ref = db.collection("communities").document()
@@ -815,6 +877,7 @@ class AlQimmaRepository(
                 "accessLevel" to accessLevel.name,
                 "visibility" to "PUBLIC",
                 "memberCount" to 1L,
+                "allowLinks" to allowLinks,
                 "createdByUid" to uid,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),

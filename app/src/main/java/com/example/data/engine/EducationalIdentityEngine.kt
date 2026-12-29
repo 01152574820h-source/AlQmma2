@@ -104,6 +104,31 @@ object EducationalIdentityEngine {
     private const val PREFS_NAME = "alqimma_academic_identity_v2"
 
     /**
+     * Produces the exact, unambiguous Arabic academic badge reflecting the student's
+     * real selected EducationSystem, Grade, Track/BaccalaureateTrack, and elective.
+     * Never falls back to "علمي علوم" when the student picked Baccalaureate or Grade 1.
+     */
+    fun formatAcademicBadgeAr(rawProfile: AcademicProfile): String {
+        val p = normalizeProfile(rawProfile)
+        return when (p.system) {
+            EducationSystem.THANAWEya -> when (p.grade) {
+                Grade.FIRST -> "أولى ثانوي (عام)"
+                Grade.SECOND -> "${p.grade.labelAr} • ${p.effectiveTrackLabel}"
+                Grade.THIRD -> "${p.grade.labelAr} • ${p.track.labelAr}"
+            }
+            EducationSystem.BACCALAUREATE -> when (p.grade) {
+                Grade.FIRST -> "أولى بكالوريا (السنة التأسيسية)"
+                Grade.SECOND -> buildString {
+                    append("ثانية بكالوريا • ")
+                    append(p.bacTrack.labelAr)
+                    if (p.bacElective.isNotBlank()) append(" (${p.bacElective})")
+                }
+                Grade.THIRD -> "ثالثة بكالوريا • ${p.bacTrack.labelAr}"
+            }
+        }
+    }
+
+    /**
      * Returns ONLY the genuinely valid traditional Thanaweya Amma tracks for a given grade.
      * In Baccalaureate mode, tracks are represented by [availableBaccalaureateTracks].
      */

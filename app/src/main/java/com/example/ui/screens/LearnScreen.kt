@@ -161,6 +161,8 @@ fun LearnScreen(
             authorName = authorName,
             authorUsername = authorUsername,
             authorVerified = authorVerified,
+            hasPro = hasPro,
+            onOpenPlans = onOpenPlans,
             onSelectNextLesson = { onSelectLesson(it) },
             onMarkLessonDone = onMarkLessonDone,
             onBack = { onSelectLesson(null) },

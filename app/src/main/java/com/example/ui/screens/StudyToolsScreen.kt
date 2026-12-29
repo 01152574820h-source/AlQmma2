@@ -749,14 +749,11 @@ fun ShortsFeedContent(
                                 requireTapToStream = dataSaverEnabled,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(bottom = 178.dp)
                                     .testTag("short_player_${short.id}"),
                             )
                         } else {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(bottom = 178.dp),
+                                modifier = Modifier.fillMaxSize(),
                             ) {
                                 YouTubeThumbnailImage(
                                     videoUrl = short.youtubeUrl,
@@ -768,13 +765,13 @@ fun ShortsFeedContent(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(NavyDeep.copy(alpha = 0.44f)),
+                                        .background(NavyDeep.copy(alpha = 0.42f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = QimmaPrimary.copy(alpha = 0.9f),
-                                        border = BorderStroke(1.5.dp, QimmaGold.copy(alpha = 0.8f)),
+                                        color = QimmaPrimary.copy(alpha = 0.92f),
+                                        border = BorderStroke(1.5.dp, QimmaElectric.copy(alpha = 0.85f)),
                                         modifier = Modifier.size(64.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -790,10 +787,10 @@ fun ShortsFeedContent(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(250.dp)
+                                .height(220.dp)
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, NavyDeep.copy(alpha = 0.92f), NavyDeep)
+                                        listOf(Color.Transparent, NavyDeep.copy(alpha = 0.78f), NavyDeep.copy(alpha = 0.96f))
                                     )
                                 ),
                         )
@@ -813,7 +810,7 @@ fun ShortsFeedContent(
                             Box(contentAlignment = Alignment.BottomCenter) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = QimmaGold.copy(alpha = 0.24f),
+                                    color = if (vipReel) QimmaGold.copy(alpha = 0.24f) else QimmaPrimary.copy(alpha = 0.28f),
                                     border = BorderStroke(
                                         2.dp,
                                         if (vipReel) QimmaGold else QimmaElectric,
@@ -867,7 +864,7 @@ fun ShortsFeedContent(
                             ReelRailAction(
                                 icon = if (isSaved) Icons.Rounded.BookmarkAdded else Icons.Rounded.BookmarkBorder,
                                 label = if (isSaved) "محفوظ" else "حفظ",
-                                tint = if (isSaved) QimmaGold else Color.White,
+                                tint = if (isSaved) QimmaElectric else Color.White,
                                 contentDescription = "حفظ الريل للمراجعة",
                                 tag = "short_bookmark_${short.id}",
                                 onClick = {
@@ -901,8 +898,8 @@ fun ShortsFeedContent(
                             ReelRailAction(
                                 icon = Icons.Rounded.Add,
                                 label = "ارفع",
-                                tint = NavyDeep,
-                                containerColor = QimmaGold,
+                                tint = Color.White,
+                                containerColor = QimmaPrimary,
                                 contentDescription = "قدّم ريل تعليمي جديد",
                                 tag = "reels_creator_submit_button",
                                 onClick = { showCreatorSheet = true },
@@ -926,11 +923,29 @@ fun ShortsFeedContent(
                                     containerColor = QimmaPrimary.copy(0.28f),
                                     contentColor = QimmaElectric,
                                 )
+                                val sourceColor = when (sourceType) {
+                                    ReelSourceType.TIKTOK -> com.example.ui.theme.AccentViolet
+                                    ReelSourceType.YOUTUBE -> QimmaElectric
+                                    ReelSourceType.DIRECT_VIDEO -> com.example.ui.theme.AccentEmerald
+                                    ReelSourceType.UNSUPPORTED -> Color.White
+                                }
                                 AlQimmaBadge(
-                                    text = "${short.durationSec} ث",
-                                    containerColor = Color.White.copy(0.14f),
-                                    contentColor = Color.White,
+                                    text = when (sourceType) {
+                                        ReelSourceType.TIKTOK -> "تيك توك"
+                                        ReelSourceType.YOUTUBE -> "يوتيوب"
+                                        ReelSourceType.DIRECT_VIDEO -> "مباشر"
+                                        ReelSourceType.UNSUPPORTED -> "${short.durationSec} ث"
+                                    },
+                                    containerColor = sourceColor.copy(alpha = 0.24f),
+                                    contentColor = if (sourceType == ReelSourceType.UNSUPPORTED) Color.White else sourceColor,
                                 )
+                                if (sourceType != ReelSourceType.UNSUPPORTED) {
+                                    AlQimmaBadge(
+                                        text = "${short.durationSec} ث",
+                                        containerColor = Color.White.copy(0.14f),
+                                        contentColor = Color.White,
+                                    )
+                                }
                                 if (vipReel) {
                                     AlQimmaBadge(
                                         text = "VIP",
@@ -954,7 +969,7 @@ fun ShortsFeedContent(
                                 Text(
                                     text = short.teacherName,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = QimmaGold,
+                                    color = Color.White,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

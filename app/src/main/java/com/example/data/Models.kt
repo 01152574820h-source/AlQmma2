@@ -313,6 +313,7 @@ data class Community(
     val accessLevel: String = AccessLevel.FREE.name,
     val visibility: String = "PUBLIC",
     val memberCount: Long = 1L,
+    val allowLinks: Boolean = false,
     val createdByUid: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
@@ -333,8 +334,26 @@ data class CommunityMessage(
     val authorRole: String = UserRole.STUDENT.name,
     val body: String = "",
     val attachmentLabel: String = "",
+    val replyToMessageId: String = "",
+    val replyToAuthorName: String = "",
+    val replyToBody: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
 )
+
+/**
+ * Shared link detector used by both client UI and repository to enforce
+ * Telegram-style anti-link moderation unless the Owner explicitly enables links.
+ */
+object CommunityLinkGuard {
+    private val LINK_REGEX = Regex(
+        pattern = """(?i)(?:https?://\S+|www\.\S+|(?:t\.me|telegram\.me|wa\.me|chat\.whatsapp\.com|bit\.ly|tinyurl\.com|youtu\.be|youtube\.com|tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com|instagram\.com|facebook\.com|fb\.com|discord\.gg)/\S*|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|net|org|eg|io|ly|me|xyz|app|gg|info|co|tv|link|site|online)\b(?:/\S*)?)"""
+    )
+
+    fun containsExternalLink(text: String): Boolean {
+        if (text.isBlank()) return false
+        return LINK_REGEX.containsMatchIn(text)
+    }
+}
 
 @Keep
 @IgnoreExtraProperties

@@ -286,9 +286,39 @@ class MainViewModel(
         authorRole: UserRole,
         body: String,
         attachmentLabel: String = "",
+        replyToMessageId: String = "",
+        replyToAuthorName: String = "",
+        replyToBody: String = "",
     ) {
         runMutation(null) {
-            repository.sendCommunityMessage(community, authorName, authorRole, body, attachmentLabel)
+            repository.sendCommunityMessage(
+                community = community,
+                authorName = authorName,
+                authorRole = authorRole,
+                body = body,
+                attachmentLabel = attachmentLabel,
+                replyToMessageId = replyToMessageId,
+                replyToAuthorName = replyToAuthorName,
+                replyToBody = replyToBody,
+            )
+        }
+    }
+
+    fun deleteCommunityMessage(communityId: String, messageId: String) {
+        runMutation("تم حذف الرسالة") {
+            repository.deleteCommunityMessage(communityId, messageId)
+        }
+    }
+
+    fun updateCommunityAllowLinks(communityId: String, allowLinks: Boolean) {
+        runMutation(if (allowLinks) "تم السماح بإرسال الروابط في المجموعة" else "تم منع الروابط للطلاب (بإذن المالك فقط)") {
+            repository.updateCommunityAllowLinks(communityId, allowLinks)
+        }
+    }
+
+    fun updateCommunityPinnedNotice(communityId: String, pinnedNotice: String) {
+        runMutation("تم تحديث الرسالة المثبتة ✓") {
+            repository.updateCommunityPinnedNotice(communityId, pinnedNotice)
         }
     }
 
@@ -379,9 +409,10 @@ class MainViewModel(
         subject: String,
         pinnedNotice: String,
         accessLevel: AccessLevel,
+        allowLinks: Boolean = false,
     ) {
         runMutation("تم إنشاء ${type.labelAr} بنجاح") {
-            repository.createCommunity(name, description, type, grade, subject, pinnedNotice, accessLevel)
+            repository.createCommunity(name, description, type, grade, subject, pinnedNotice, accessLevel, allowLinks)
         }
     }
 

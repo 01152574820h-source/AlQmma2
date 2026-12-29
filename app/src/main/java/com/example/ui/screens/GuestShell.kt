@@ -40,6 +40,7 @@ import com.example.core.UiState
 import com.example.data.Announcement
 import com.example.data.CodeStatus
 import com.example.data.Community
+import com.example.data.CommunityLinkGuard
 import com.example.data.CommunityMessage
 import com.example.data.Competition
 import com.example.data.CompetitionRanking
@@ -320,7 +321,7 @@ fun GuestModeContent(
                 }
             },
             onDeleteExam = { id -> localExams.removeAll { it.id == id } },
-            onCreateCommunity = { name, desc, type, scope, subj, notice, access ->
+            onCreateCommunity = { name, desc, type, scope, subj, notice, access, allowLinks ->
                 localCommunities.add(
                     0,
                     Community(
@@ -332,6 +333,7 @@ fun GuestModeContent(
                         subject = subj,
                         pinnedNotice = notice,
                         accessLevel = access.name,
+                        allowLinks = allowLinks,
                     ),
                 )
             },
@@ -772,20 +774,45 @@ fun GuestModeContent(
                                     val commName = mergedCommunities.firstOrNull { it.id == commId }?.name ?: "المجموعة"
                                     onNotify("تم الانضمام إلى «$commName» بنجاح!")
                                 },
-                                onSendMessage = { comm, body ->
-                                    if (comm.id == "ch_alqimma_official" && !isLocalOwner) {
-                                        onNotify("قناة القمة الرسمية للقراءة فقط — النشر للمالك @Hamo.")
-                                    } else {
-                                        val msg = CommunityMessage(
-                                            id = UUID.randomUUID().toString(),
-                                            authorUid = accountId,
-                                            authorName = "${guestProfile.displayName} (@${guestProfile.username})",
-                                            authorRole = if (isLocalOwner) UserRole.ADMIN.name else UserRole.STUDENT.name,
-                                            body = body.trim(),
-                                        )
-                                        chatMessages = LocalSocialStore.appendLocalCommunityMessage(context, comm.id, msg)
-                                        onNotify("تم إرسال رسالتك وحفظها في المجموعة!")
+                                onSendMessage = { comm, body, replyTo ->
+                                    when {
+                                        comm.id == "ch_alqimma_official" && !isLocalOwner -> {
+                                            onNotify("قناة القمة الرسمية للقراءة فقط — النشر للمالك @Hamo.")
+                                        }
+                                        !isLocalOwner && !comm.allowLinks && CommunityLinkGuard.containsExternalLink(body) -> {
+                                            onNotify("إرسال الروابط موقوف في هذه المجموعة إلا بإذن المالك.")
+                                        }
+                                        else -> {
+                                            val msg = CommunityMessage(
+                                                id = UUID.randomUUID().toString(),
+                                                authorUid = accountId,
+                                                authorName = "${guestProfile.displayName} (@${guestProfile.username})",
+                                                authorRole = if (isLocalOwner) UserRole.ADMIN.name else UserRole.STUDENT.name,
+                                                body = body.trim(),
+                                                replyToMessageId = replyTo?.id.orEmpty(),
+                                                replyToAuthorName = replyTo?.authorName.orEmpty(),
+                                                replyToBody = replyTo?.body?.take(180).orEmpty(),
+                                            )
+                                            chatMessages = LocalSocialStore.appendLocalCommunityMessage(context, comm.id, msg)
+                                            onNotify("تم إرسال رسالتك ✓")
+                                        }
                                     }
+                                },
+                                onDeleteMessage = { _, msg ->
+                                    chatMessages = chatMessages.filterNot { it.id == msg.id }
+                                    onNotify("تم حذف الرسالة")
+                                },
+                                onToggleAllowLinks = { comm, allow ->
+                                    val idx = localCommunities.indexOfFirst { it.id == comm.id }
+                                    if (idx >= 0) localCommunities[idx] = localCommunities[idx].copy(allowLinks = allow)
+                                    activeCommunity = comm.copy(allowLinks = allow)
+                                    onNotify(if (allow) "تم السماح بالروابط" else "تم إيقاف الروابط للطلاب")
+                                },
+                                onUpdatePinnedNotice = { comm, notice ->
+                                    val idx = localCommunities.indexOfFirst { it.id == comm.id }
+                                    if (idx >= 0) localCommunities[idx] = localCommunities[idx].copy(pinnedNotice = notice)
+                                    activeCommunity = comm.copy(pinnedNotice = notice)
+                                    onNotify("تم تحديث الرسالة المثبتة ✓")
                                 },
                                 onOpenRedeemCode = { onSetPlansSheet(true) },
                                 isGuestMode = false,
@@ -861,6 +888,19 @@ fun GuestModeContent(
                                 LocalSocialStore.saveGuestProfile(context, updated)
                                 onUpdateGuest(updated)
                             },
+                            academicProfile = academicProfile,
+                            onUpdateAcademicProfile = { updatedAcademic ->
+                                academicProfile = updatedAcademic
+                                val updated = guestProfile.copy(
+                                    system = updatedAcademic.system,
+                                    grade = updatedAcademic.grade,
+                                    track = updatedAcademic.track,
+                                    baccalaureateTrack = updatedAcademic.bacTrack,
+                                    selectedBacElective = updatedAcademic.bacElective,
+                                )
+                                LocalSocialStore.saveGuestProfile(context, updated)
+                                onUpdateGuest(updated)
+                            },
                             onOpenPlans = { onSetPlansSheet(true) },
                             onOpenOfflineHub = { onSetOfflineHub(true) },
                             onLocationSaved = { loc ->
@@ -909,7 +949,7 @@ fun GuestModeContent(
             currentPlan = if (isLocalOwner) PlanTier.YEARLY else PlanTier.FREE,
             studentName = guestProfile.displayName,
             username = guestProfile.username,
-            gradeLabel = guestProfile.gradeTitleAr,
+            gradeLabel = EducationalIdentityEngine.formatAcademicBadgeAr(academicProfile),
             onOpenRedeemCode = {
                 onSetPlansSheet(false)
                 onNotify("لتفعيل كود اشتراك سحابي على حسابك، اربط حسابك بـ Google أو تواصل عبر تليجرام.")

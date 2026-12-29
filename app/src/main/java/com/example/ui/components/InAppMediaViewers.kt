@@ -6,16 +6,19 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -61,21 +64,32 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TextDecrease
 import androidx.compose.material.icons.rounded.TextIncrease
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -177,11 +191,15 @@ private val ALLOWED_YOUTUBE_HOSTS = setOf(
     "m.youtube.com",
     "youtube-nocookie.com",
     "www.youtube-nocookie.com",
+    "youtubeeducation.com",
+    "youtubei.googleapis.com",
     "youtu.be",
     "googlevideo.com",
     "ytimg.com",
     "i.ytimg.com",
+    "s.ytimg.com",
     "ggpht.com",
+    "yt3.ggpht.com",
     "google.com",
     "www.google.com",
     "gstatic.com",
@@ -210,20 +228,28 @@ fun InAppYouTubeWebView(
     loop: Boolean = false,
     mute: Boolean = false,
     lowData: Boolean = true,
+    startSeconds: Long = 0L,
+    qualityVq: String? = null,
+    initialSpeed: Float = 1f,
     requireTapToStream: Boolean = false,
+    onWebViewReady: ((WebView?) -> Unit)? = null,
+    onFullscreenCustomView: ((View?, WebChromeClient.CustomViewCallback?) -> Unit)? = null,
     onFallbackOpenExternal: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val iframeHtml = remember(rawUrl, autoplay, loop, mute, lowData) {
+    val iframeHtml = remember(rawUrl, autoplay, loop, mute, lowData, startSeconds, qualityVq, initialSpeed) {
         MediaUrlHelper.buildYouTubeIframeHtml(
             rawUrl = rawUrl,
             autoplay = autoplay || requireTapToStream,
             loop = loop,
             mute = mute,
             lowData = lowData,
+            startSeconds = startSeconds,
+            qualityVq = qualityVq,
+            initialSpeed = initialSpeed,
         )
     }
-    var userTappedPlay by remember(rawUrl, requireTapToStream) { mutableStateOf(!requireTapToStream) }
+    var userTappedPlay by remember(rawUrl, requireTapToStream, qualityVq) { mutableStateOf(!requireTapToStream) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var isLoading by remember(iframeHtml, reloadNonce, userTappedPlay) { mutableStateOf(userTappedPlay) }
     var hasError by remember(iframeHtml, reloadNonce) { mutableStateOf(false) }
@@ -264,7 +290,7 @@ fun InAppYouTubeWebView(
                     Surface(
                         shape = CircleShape,
                         color = QimmaPrimary.copy(alpha = 0.94f),
-                        border = BorderStroke(2.dp, QimmaGold.copy(alpha = 0.85f)),
+                        border = BorderStroke(2.dp, QimmaElectric.copy(alpha = 0.9f)),
                         shadowElevation = 8.dp,
                         modifier = Modifier.size(66.dp),
                     ) {
@@ -363,6 +389,8 @@ fun InAppYouTubeWebView(
 
             DisposableEffect(iframeHtml, reloadNonce) {
                 onDispose {
+                    onWebViewReady?.invoke(null)
+                    onFullscreenCustomView?.invoke(null, null)
                     runCatching {
                         webViewRef?.stopLoading()
                         webViewRef?.onPause()
@@ -381,6 +409,11 @@ fun InAppYouTubeWebView(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
                             setBackgroundColor(android.graphics.Color.BLACK)
+                            runCatching {
+                                val cm = CookieManager.getInstance()
+                                cm.setAcceptCookie(true)
+                                cm.setAcceptThirdPartyCookies(this, true)
+                            }
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
@@ -394,12 +427,21 @@ fun InAppYouTubeWebView(
                                 displayZoomControls = false
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
+                                javaScriptCanOpenWindowsAutomatically = false
                                 // Strip "; wv" token so YouTube embedded HTML5 player works cleanly
                                 userAgentString = userAgentString.replace("; wv", "")
                             }
                             webChromeClient = object : WebChromeClient() {
                                 override fun getDefaultVideoPoster(): Bitmap? =
                                     Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
+                                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                                    onFullscreenCustomView?.invoke(view, callback)
+                                }
+
+                                override fun onHideCustomView() {
+                                    onFullscreenCustomView?.invoke(null, null)
+                                }
                             }
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(
@@ -408,12 +450,12 @@ fun InAppYouTubeWebView(
                                 ): Boolean {
                                     val url = request?.url?.toString().orEmpty()
                                     if (url.isBlank() || url.startsWith("about:")) return false
-                                    // Keep allowed YouTube/Google HTTPS requests inside WebView; block unknown schemes
                                     return !isAllowedYouTubeHost(url)
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     isLoading = false
+                                    onWebViewReady?.invoke(view)
                                 }
 
                                 override fun onReceivedError(
@@ -421,7 +463,6 @@ fun InAppYouTubeWebView(
                                     request: WebResourceRequest?,
                                     error: WebResourceError?,
                                 ) {
-                                    // Only fail if the main iframe document itself fails (ignore minor ad/tracker errors)
                                     val failedUrl = request?.url?.toString().orEmpty()
                                     if (request?.isForMainFrame == true &&
                                         !failedUrl.contains("doubleclick") &&
@@ -440,6 +481,7 @@ fun InAppYouTubeWebView(
                                 null,
                             )
                             webViewRef = this
+                            onWebViewReady?.invoke(this)
                         }
                     } catch (_: Throwable) {
                         hasError = true
@@ -481,11 +523,18 @@ private val ALLOWED_REEL_HOSTS = setOf(
     "www.tiktok.com",
     "m.tiktok.com",
     "vm.tiktok.com",
+    "vt.tiktok.com",
+    "tiktokv.com",
     "tiktokcdn.com",
     "tiktokcdn-us.com",
+    "tiktokcdn-eu.com",
+    "tiktokcdn-asia.com",
     "ttwstatic.com",
     "byteoversea.com",
+    "bytecdn.cn",
     "ibyteimg.com",
+    "muscdn.com",
+    "snssdk.com",
 )
 
 private fun isAllowedReelEmbedHost(url: String): Boolean {
@@ -495,8 +544,10 @@ private fun isAllowedReelEmbedHost(url: String): Boolean {
 }
 
 /**
- * Neutral embedded player for official TikTok embed v2 URLs with strict HTTPS host allowlist
- * and a Data-Saver tap-to-stream facade. Does not alter or obscure provider player chrome.
+ * Upgraded TikTok embed v2 player with:
+ * - Automatic background redirect resolution for `vm.tiktok.com` / `vt.tiktok.com` / `/t/...` short links
+ * - Third-party cookies enabled + expanded official TikTok CDN allowlist
+ * - Fullscreen custom view handler + graceful retry / open-link fallback
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -507,16 +558,34 @@ fun InAppTikTokWebView(
     autoplay: Boolean = false,
     loop: Boolean = true,
     requireTapToStream: Boolean = false,
+    onFullscreenCustomView: ((View?, WebChromeClient.CustomViewCallback?) -> Unit)? = null,
 ) {
-    val iframeHtml = remember(rawUrl, autoplay, loop) {
+    val context = LocalContext.current
+    var resolvedVideoId by remember(rawUrl) { mutableStateOf(MediaUrlHelper.extractTikTokVideoId(rawUrl)) }
+    var resolvingShortUrl by remember(rawUrl) { mutableStateOf(false) }
+    var resolveFailed by remember(rawUrl) { mutableStateOf(false) }
+    var userTappedPlay by remember(rawUrl, requireTapToStream) { mutableStateOf(!requireTapToStream) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(rawUrl, userTappedPlay, reloadNonce) {
+        if (userTappedPlay && resolvedVideoId == null && MediaUrlHelper.isTikTokShortUrl(rawUrl)) {
+            resolvingShortUrl = true
+            resolveFailed = false
+            val id = MediaUrlHelper.resolveTikTokVideoId(rawUrl)
+            resolvedVideoId = id
+            resolvingShortUrl = false
+            if (id == null) resolveFailed = true
+        }
+    }
+
+    val iframeHtml = remember(rawUrl, autoplay, loop, resolvedVideoId) {
         MediaUrlHelper.buildTikTokIframeHtml(
             rawUrl = rawUrl,
             autoplay = autoplay || requireTapToStream,
             loop = loop,
+            resolvedVideoId = resolvedVideoId,
         )
     }
-    var userTappedPlay by remember(rawUrl, requireTapToStream) { mutableStateOf(!requireTapToStream) }
-    var reloadNonce by remember { mutableIntStateOf(0) }
     var isLoading by remember(iframeHtml, reloadNonce, userTappedPlay) { mutableStateOf(userTappedPlay) }
     var hasError by remember(iframeHtml, reloadNonce) { mutableStateOf(false) }
 
@@ -524,7 +593,7 @@ fun InAppTikTokWebView(
         modifier = modifier.background(NavyDeep),
         contentAlignment = Alignment.Center,
     ) {
-        if (!userTappedPlay && iframeHtml != null) {
+        if (!userTappedPlay && (iframeHtml != null || MediaUrlHelper.isTikTokShortUrl(rawUrl))) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -532,6 +601,7 @@ fun InAppTikTokWebView(
                         userTappedPlay = true
                         isLoading = true
                         hasError = false
+                        resolveFailed = false
                     }
                     .testTag("reel_lite_play_facade"),
                 contentAlignment = Alignment.Center,
@@ -553,7 +623,7 @@ fun InAppTikTokWebView(
                     Surface(
                         shape = CircleShape,
                         color = QimmaPrimary.copy(alpha = 0.94f),
-                        border = BorderStroke(2.dp, QimmaGold.copy(alpha = 0.85f)),
+                        border = BorderStroke(2.dp, QimmaElectric.copy(alpha = 0.9f)),
                         shadowElevation = 8.dp,
                         modifier = Modifier.size(66.dp),
                     ) {
@@ -590,29 +660,42 @@ fun InAppTikTokWebView(
             return@Box
         }
 
-        if (iframeHtml == null || hasError) {
+        if (resolvingShortUrl) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(color = QimmaElectric, strokeWidth = 3.dp, modifier = Modifier.size(34.dp))
+                Text("جاري تجهيز رابط المقطع...", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
+            }
+        } else if (resolveFailed || iframeHtml == null || hasError) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(QimmaPrimaryDeep.copy(alpha = 0.55f), NavyDeep)))
+                    .background(Brush.verticalGradient(listOf(QimmaPrimaryDeep.copy(alpha = 0.65f), NavyDeep)))
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(Icons.Rounded.PlayCircle, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(44.dp))
+                Icon(Icons.Rounded.PlayCircle, contentDescription = null, tint = QimmaElectric, modifier = Modifier.size(44.dp))
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "تعذّر تشغيل هذا المقطع الآن — تحقق من الإنترنت وأعد المحاولة",
+                    text = if (resolveFailed) {
+                        "تعذّر فك الرابط المختصر تلقائياً — يمكنك إعادة المحاولة أو فتحه مباشرة"
+                    } else {
+                        "تعذّر تشغيل هذا المقطع الآن — تحقق من الإنترنت وأعد المحاولة"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
-                if (iframeHtml != null) {
-                    Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
                             hasError = false
+                            resolveFailed = false
                             isLoading = true
                             reloadNonce += 1
                         },
@@ -623,6 +706,19 @@ fun InAppTikTokWebView(
                         Spacer(Modifier.width(6.dp))
                         Text("إعادة المحاولة", color = QimmaElectric)
                     }
+                    if (MediaUrlHelper.isSafeHttpsUrl(rawUrl)) {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))) }
+                            },
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("فتح", color = Color.White)
+                        }
+                    }
                 }
             }
         } else {
@@ -630,6 +726,7 @@ fun InAppTikTokWebView(
 
             DisposableEffect(iframeHtml, reloadNonce) {
                 onDispose {
+                    onFullscreenCustomView?.invoke(null, null)
                     runCatching {
                         webViewRef?.stopLoading()
                         webViewRef?.onPause()
@@ -648,6 +745,11 @@ fun InAppTikTokWebView(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
                             setBackgroundColor(android.graphics.Color.BLACK)
+                            runCatching {
+                                val cm = CookieManager.getInstance()
+                                cm.setAcceptCookie(true)
+                                cm.setAcceptThirdPartyCookies(this, true)
+                            }
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
@@ -661,11 +763,20 @@ fun InAppTikTokWebView(
                                 displayZoomControls = false
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
+                                javaScriptCanOpenWindowsAutomatically = false
                                 userAgentString = userAgentString.replace("; wv", "")
                             }
                             webChromeClient = object : WebChromeClient() {
                                 override fun getDefaultVideoPoster(): Bitmap? =
                                     Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
+                                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                                    onFullscreenCustomView?.invoke(view, callback)
+                                }
+
+                                override fun onHideCustomView() {
+                                    onFullscreenCustomView?.invoke(null, null)
+                                }
                             }
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(
@@ -746,13 +857,21 @@ fun UnifiedShortPlayer(
     val source = remember(rawUrl) { MediaUrlHelper.detectReelSource(rawUrl) }
     when (source) {
         ReelSourceType.DIRECT_VIDEO -> {
+            val context = LocalContext.current
+            var isBuffering by remember(rawUrl) { mutableStateOf(true) }
+            var videoError by remember(rawUrl) { mutableStateOf(false) }
+            var retryNonce by remember(rawUrl) { mutableIntStateOf(0) }
             Box(modifier = modifier.background(Color.Black), contentAlignment = Alignment.Center) {
                 var started by remember(rawUrl, requireTapToStream) { mutableStateOf(!requireTapToStream) }
                 if (!started) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clickable { started = true },
+                            .clickable {
+                                started = true
+                                isBuffering = true
+                                videoError = false
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         AlQimmaDrawableImage(
@@ -764,7 +883,7 @@ fun UnifiedShortPlayer(
                         Surface(
                             shape = CircleShape,
                             color = QimmaPrimary.copy(alpha = 0.94f),
-                            border = BorderStroke(2.dp, QimmaGold.copy(alpha = 0.85f)),
+                            border = BorderStroke(2.dp, QimmaElectric.copy(alpha = 0.9f)),
                             modifier = Modifier.size(66.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -772,26 +891,62 @@ fun UnifiedShortPlayer(
                             }
                         }
                     }
+                } else if (videoError) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(20.dp),
+                    ) {
+                        Icon(Icons.Rounded.PlayCircle, contentDescription = null, tint = QimmaElectric, modifier = Modifier.size(42.dp))
+                        Text("تعذّر تشغيل الفيديو المباشر حالياً", color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    videoError = false
+                                    isBuffering = true
+                                    retryNonce += 1
+                                },
+                                border = BorderStroke(1.dp, QimmaElectric),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("إعادة المحاولة", color = QimmaElectric) }
+                            OutlinedButton(
+                                onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))) } },
+                                border = BorderStroke(1.dp, Color.White.copy(0.5f)),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("فتح", color = Color.White) }
+                        }
+                    }
                 } else {
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                )
-                                val mc = MediaController(ctx)
-                                mc.setAnchorView(this)
-                                setMediaController(mc)
-                                setVideoURI(Uri.parse(rawUrl.trim()))
-                                setOnPreparedListener { mp ->
-                                    mp.isLooping = loop
-                                    start()
+                    androidx.compose.runtime.key(retryNonce) {
+                        AndroidView(
+                            factory = { ctx ->
+                                VideoView(ctx).apply {
+                                    layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                    )
+                                    val mc = MediaController(ctx)
+                                    mc.setAnchorView(this)
+                                    setMediaController(mc)
+                                    setVideoURI(Uri.parse(rawUrl.trim()))
+                                    setOnPreparedListener { mp ->
+                                        isBuffering = false
+                                        mp.isLooping = loop
+                                        start()
+                                    }
+                                    setOnErrorListener { _, _, _ ->
+                                        isBuffering = false
+                                        videoError = true
+                                        true
+                                    }
                                 }
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (isBuffering) {
+                        CircularProgressIndicator(color = QimmaElectric, strokeWidth = 3.dp, modifier = Modifier.size(34.dp))
+                    }
                 }
             }
         }
@@ -806,6 +961,7 @@ fun UnifiedShortPlayer(
             )
         }
         ReelSourceType.YOUTUBE -> {
+            val context = LocalContext.current
             InAppYouTubeWebView(
                 rawUrl = rawUrl,
                 subject = subject,
@@ -814,6 +970,9 @@ fun UnifiedShortPlayer(
                 lowData = lowData,
                 requireTapToStream = requireTapToStream,
                 modifier = modifier,
+                onFallbackOpenExternal = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))) }
+                },
             )
         }
         ReelSourceType.UNSUPPORTED -> {
@@ -919,6 +1078,8 @@ fun InAppVideoPlayerScreen(
     authorName: String,
     authorUsername: String,
     authorVerified: Boolean,
+    hasPro: Boolean = false,
+    onOpenPlans: () -> Unit = {},
     onSelectNextLesson: (Lesson) -> Unit,
     onMarkLessonDone: (Lesson) -> Unit,
     onBack: () -> Unit,
@@ -936,6 +1097,36 @@ fun InAppVideoPlayerScreen(
     var sessionWatchedSec by remember(lesson.id) {
         mutableLongStateOf(WatchAndDownloadStore.getLessonWatchedSeconds(context, lesson.id, accountKey))
     }
+    var resumeStartSec by remember(lesson.id) {
+        mutableLongStateOf(WatchAndDownloadStore.getLessonResumeSeconds(context, lesson.id, accountKey))
+    }
+    var activeWebView by remember(lesson.id) { mutableStateOf<WebView?>(null) }
+    var isPlayingJs by remember(lesson.id) { mutableStateOf(false) }
+    var isMuted by remember(lesson.id) { mutableStateOf(false) }
+    var playbackSpeed by remember(lesson.id, accountKey) {
+        mutableFloatStateOf(
+            com.example.data.engine.DigitalLibraryAndMediaEngine.loadPlaybackSpeed(context, accountKey)
+        )
+    }
+    var showSpeedMenu by remember { mutableStateOf(false) }
+    var selectedQuality by remember(lesson.id, accountKey) {
+        mutableStateOf(
+            com.example.data.engine.DigitalLibraryAndMediaEngine.loadPreferredQuality(context, accountKey)
+                .let { saved ->
+                    if (saved == com.example.data.engine.VideoQualityPref.AUTO && dataSaverEnabled) {
+                        com.example.data.engine.VideoQualityPref.LOW_DATA_360P
+                    } else saved
+                }
+        )
+    }
+    var qualityReloadStartSec by remember(lesson.id) { mutableLongStateOf(resumeStartSec) }
+    var qualityAutoplayOnReload by remember(lesson.id) { mutableStateOf(false) }
+    var showQualityMenu by remember { mutableStateOf(false) }
+    var isFullscreen by remember(lesson.id) { mutableStateOf(false) }
+    var customFullscreenView by remember(lesson.id) { mutableStateOf<View?>(null) }
+    var customFullscreenCallback by remember(lesson.id) { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+    var showAttachedPdf by remember(lesson.id) { mutableStateOf(false) }
+
     var isWatched by remember(lesson.id) {
         mutableStateOf(WatchAndDownloadStore.isLessonWatched(context, lesson.id, accountKey))
     }
@@ -947,9 +1138,48 @@ fun InAppVideoPlayerScreen(
         mutableIntStateOf(LocalSocialStore.commentCount(context, commentTargetId))
     }
 
+    // Inline BackHandler for fullscreen before closing player
+    BackHandler(enabled = isFullscreen || customFullscreenView != null || showAttachedPdf) {
+        when {
+            showAttachedPdf -> showAttachedPdf = false
+            customFullscreenView != null -> {
+                customFullscreenCallback?.onCustomViewHidden()
+                customFullscreenView = null
+                customFullscreenCallback = null
+                isFullscreen = false
+            }
+            isFullscreen -> isFullscreen = false
+        }
+    }
+
+    if (showAttachedPdf) {
+        InAppPdfViewerScreen(
+            item = remember(lesson.id, lesson.pdfUrl) {
+                LibraryItem(
+                    id = "lesson_pdf_${lesson.id}",
+                    title = "ملزمة: ${lesson.title}",
+                    subject = lesson.subject,
+                    grade = lesson.grade,
+                    teacherName = lesson.teacherName.ifBlank { "فريق القمة" },
+                    description = lesson.summary.ifBlank { "ملخص الدرس المرفق من منصة القمة." },
+                    pagesCount = 12L,
+                    pdfUrl = lesson.pdfUrl,
+                    accessLevel = lesson.accessLevel,
+                )
+            },
+            onBack = { showAttachedPdf = false },
+            onNotify = { offlineStatusMsg = it },
+            hasPro = hasPro,
+            onOpenPlans = onOpenPlans,
+        )
+        return
+    }
+
     LaunchedEffect(lesson.id, accountKey) {
+        var tick = 0
         while (true) {
             delay(1000L)
+            tick++
             val newlyCompleted = WatchAndDownloadStore.recordWatchTick(
                 context = context,
                 lessonId = lesson.id,
@@ -961,6 +1191,27 @@ fun InAppVideoPlayerScreen(
                 isWatched = true
                 showAutoAwardBanner = true
                 onMarkLessonDone(lesson)
+            }
+            if (tick % 4 == 0) {
+                val wv = activeWebView
+                if (wv != null) {
+                    wv.evaluateJavascript("qimmaGetState()") { raw ->
+                        runCatching {
+                            val clean = raw?.trim()?.removeSurrounding("\"")?.replace("\\\"", "\"")?.replace("\\\\", "\\")
+                            if (!clean.isNullOrBlank() && clean.startsWith("{")) {
+                                val json = org.json.JSONObject(clean)
+                                isPlayingJs = json.optBoolean("playing", isPlayingJs)
+                                val sec = json.optLong("time", 0L)
+                                if (sec > 0L) {
+                                    resumeStartSec = sec
+                                    WatchAndDownloadStore.saveLessonResumeSeconds(context, lesson.id, sec, accountKey)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    WatchAndDownloadStore.saveLessonResumeSeconds(context, lesson.id, sessionWatchedSec, accountKey)
+                }
             }
         }
     }
@@ -974,66 +1225,115 @@ fun InAppVideoPlayerScreen(
         "%02d:%02d".format(sessionWatchedSec / 60L, sessionWatchedSec % 60L)
     }
 
+    if (customFullscreenView != null) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            AndroidView(
+                factory = { ctx ->
+                    FrameLayout(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        (customFullscreenView?.parent as? ViewGroup)?.removeView(customFullscreenView)
+                        addView(customFullscreenView)
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            IconButton(
+                onClick = {
+                    customFullscreenCallback?.onCustomViewHidden()
+                    customFullscreenView = null
+                    customFullscreenCallback = null
+                    isFullscreen = false
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .clip(CircleShape)
+                    .background(NavyDeep.copy(alpha = 0.72f)),
+            ) {
+                Icon(Icons.Rounded.FullscreenExit, contentDescription = "إنهاء ملء الشاشة", tint = Color.White)
+            }
+        }
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (isFullscreen) Color.Black else MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // Slim sticky top bar with Data-Saver toggle
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(NavyDeep)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("video_player_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع للدروس", tint = Color.White)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(lesson.subject, style = MaterialTheme.typography.labelSmall, color = QimmaGold, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(lesson.title, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            // Low-data toggle button
-            IconButton(
-                onClick = {
-                    val next = !dataSaverEnabled
-                    dataSaverEnabled = next
-                    OfflineMediaManager.setDataSaverEnabled(context, next)
-                    offlineStatusMsg = if (next) "تم تفعيل وضع توفير الباقة ✓" else "تم تفعيل الجودة العادية"
-                },
-                modifier = Modifier.testTag("video_data_saver_toggle"),
+        // Slim sticky top bar with Data-Saver & Fullscreen toggle
+        if (!isFullscreen) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(NavyDeep)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.DataSaverOn,
-                    contentDescription = "تبديل وضع توفير الباقة",
-                    tint = if (dataSaverEnabled) AccentEmerald else Color.White.copy(alpha = 0.5f),
-                )
-            }
-            if (lesson.videoUrl.isNotBlank() && MediaUrlHelper.isSafeHttpsUrl(lesson.videoUrl)) {
-                TextButton(
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("video_player_back_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع للدروس", tint = Color.White)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(lesson.subject, style = MaterialTheme.typography.labelSmall, color = QimmaElectric, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(lesson.title, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                IconButton(
                     onClick = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lesson.videoUrl))) }
+                        val next = !dataSaverEnabled
+                        dataSaverEnabled = next
+                        OfflineMediaManager.setDataSaverEnabled(context, next)
+                        val newQuality = if (next) {
+                            com.example.data.engine.VideoQualityPref.LOW_DATA_360P
+                        } else {
+                            com.example.data.engine.VideoQualityPref.HD_720P
+                        }
+                        selectedQuality = newQuality
+                        com.example.data.engine.DigitalLibraryAndMediaEngine.savePreferredQuality(context, accountKey, newQuality)
+                        qualityReloadStartSec = resumeStartSec
+                        qualityAutoplayOnReload = isPlayingJs
+                        activeWebView?.evaluateJavascript("qimmaSetQuality('${newQuality.youtubeVq}')", null)
+                        offlineStatusMsg = if (next) "تم تفعيل وضع توفير الباقة (360p) ✓" else "تم تفعيل الجودة العالية (720p) ✓"
                     },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier.testTag("video_data_saver_toggle"),
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "فتح الرابط", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("خارجي", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.78f))
+                    Icon(
+                        imageVector = Icons.Rounded.DataSaverOn,
+                        contentDescription = "تبديل وضع توفير الباقة",
+                        tint = if (dataSaverEnabled) AccentEmerald else Color.White.copy(alpha = 0.5f),
+                    )
+                }
+                if (lesson.videoUrl.isNotBlank() && MediaUrlHelper.isSafeHttpsUrl(lesson.videoUrl)) {
+                    IconButton(
+                        onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lesson.videoUrl))) }
+                        },
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "فتح الرابط خارجياً",
+                            tint = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
 
-        // Player: Offline private MP4 first if cached, otherwise fixed YouTube iframe player!
-        val playerMod = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .testTag("in_app_youtube_player")
+        // Player: Offline private MP4 first if cached, otherwise upgraded YouTube IFrame API player!
+        val playerMod = if (isFullscreen) {
+            Modifier.fillMaxWidth().weight(1f).testTag("in_app_youtube_player")
+        } else {
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).testTag("in_app_youtube_player")
+        }
 
         if (hasOfflineVideo) {
             InAppOfflineVideoPlayer(
@@ -1044,12 +1344,156 @@ fun InAppVideoPlayerScreen(
             InAppYouTubeWebView(
                 rawUrl = lesson.videoUrl,
                 subject = lesson.subject,
-                autoplay = false,
+                autoplay = qualityAutoplayOnReload,
                 lowData = dataSaverEnabled,
-                requireTapToStream = dataSaverEnabled,
+                startSeconds = qualityReloadStartSec,
+                qualityVq = selectedQuality.youtubeVq,
+                initialSpeed = playbackSpeed,
+                requireTapToStream = dataSaverEnabled && !qualityAutoplayOnReload,
+                onWebViewReady = { wv -> activeWebView = wv },
+                onFullscreenCustomView = { view, cb ->
+                    customFullscreenView = view
+                    customFullscreenCallback = cb
+                    if (view != null) isFullscreen = true
+                },
+                onFallbackOpenExternal = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lesson.videoUrl))) }
+                },
                 modifier = playerMod,
             )
         }
+
+        // Real JS Player Control Deck (Seek -10s / Play-Pause / Seek +10s / Speed / Quality / Mute / Fullscreen)
+        if (!hasOfflineVideo && MediaUrlHelper.extractYouTubeVideoId(lesson.videoUrl) != null) {
+            Surface(
+                color = NavyDeep,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { activeWebView?.evaluateJavascript("qimmaSeekBy(-10)", null) },
+                            modifier = Modifier.testTag("player_rewind_10"),
+                        ) {
+                            Icon(Icons.Rounded.Replay10, contentDescription = "رجوع 10 ثوانٍ", tint = Color.White)
+                        }
+                        IconButton(
+                            onClick = {
+                                activeWebView?.evaluateJavascript("qimmaTogglePlay()", null)
+                                isPlayingJs = !isPlayingJs
+                            },
+                            modifier = Modifier.testTag("player_play_pause"),
+                        ) {
+                            Icon(
+                                imageVector = if (isPlayingJs) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlayingJs) "إيقاف مؤقت" else "تشغيل",
+                                tint = QimmaElectric,
+                            )
+                        }
+                        IconButton(
+                            onClick = { activeWebView?.evaluateJavascript("qimmaSeekBy(10)", null) },
+                            modifier = Modifier.testTag("player_forward_10"),
+                        ) {
+                            Icon(Icons.Rounded.Forward10, contentDescription = "تقديم 10 ثوانٍ", tint = Color.White)
+                        }
+                        IconButton(
+                            onClick = {
+                                val next = !isMuted
+                                isMuted = next
+                                activeWebView?.evaluateJavascript("qimmaSetMute($next)", null)
+                            },
+                            modifier = Modifier.testTag("player_mute_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                contentDescription = if (isMuted) "إلغاء الكتم" else "كتم الصوت",
+                                tint = if (isMuted) Color.White.copy(alpha = 0.55f) else Color.White,
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            TextButton(
+                                onClick = { showSpeedMenu = true },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("player_speed_button"),
+                            ) {
+                                Icon(Icons.Rounded.Speed, contentDescription = null, tint = QimmaElectric, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text("${if (playbackSpeed == 1f) "1" else playbackSpeed}x", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                            DropdownMenu(expanded = showSpeedMenu, onDismissRequest = { showSpeedMenu = false }) {
+                                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { rate ->
+                                    DropdownMenuItem(
+                                        text = { Text("${if (rate == 1f) "عادي (1x)" else "${rate}x"}") },
+                                        onClick = {
+                                            playbackSpeed = rate
+                                            showSpeedMenu = false
+                                            com.example.data.engine.DigitalLibraryAndMediaEngine.savePlaybackSpeed(context, accountKey, rate)
+                                            activeWebView?.evaluateJavascript("qimmaSetRate($rate)", null)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        Box {
+                            TextButton(
+                                onClick = { showQualityMenu = true },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("player_quality_button"),
+                            ) {
+                                Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = AccentEmerald, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text(selectedQuality.shortLabelAr, color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                            DropdownMenu(expanded = showQualityMenu, onDismissRequest = { showQualityMenu = false }) {
+                                com.example.data.engine.VideoQualityPref.entries.forEach { q ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (q == selectedQuality) "✓ ${q.labelAr}" else q.labelAr,
+                                                fontWeight = if (q == selectedQuality) FontWeight.Bold else FontWeight.Normal,
+                                            )
+                                        },
+                                        onClick = {
+                                            showQualityMenu = false
+                                            if (q != selectedQuality) {
+                                                selectedQuality = q
+                                                dataSaverEnabled = q == com.example.data.engine.VideoQualityPref.LOW_240P ||
+                                                    q == com.example.data.engine.VideoQualityPref.LOW_DATA_360P
+                                                com.example.data.engine.DigitalLibraryAndMediaEngine.savePreferredQuality(context, accountKey, q)
+                                                OfflineMediaManager.setDataSaverEnabled(context, dataSaverEnabled)
+                                                qualityReloadStartSec = resumeStartSec
+                                                qualityAutoplayOnReload = true
+                                                activeWebView?.evaluateJavascript("qimmaSetQuality('${q.youtubeVq}')", null)
+                                                offlineStatusMsg = "تم ضبط الجودة على: ${q.shortLabelAr} ✓"
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { isFullscreen = !isFullscreen },
+                            modifier = Modifier.testTag("player_fullscreen_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                contentDescription = if (isFullscreen) "تصغير الشاشة" else "ملء الشاشة",
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (isFullscreen) return@Column
 
         // Live Watch Tracker + Offline Save Strip
         Surface(
@@ -1260,11 +1704,11 @@ fun InAppVideoPlayerScreen(
                     }
                     if (lesson.pdfUrl.isNotBlank() && MediaUrlHelper.isSafeHttpsUrl(lesson.pdfUrl)) {
                         AlQimmaGradientButton(
-                            text = "فتح ملزمة الدرس المرفقة",
+                            text = "فتح ملزمة الدرس داخل التطبيق",
                             icon = Icons.Rounded.PictureAsPdf,
-                            goldAccent = true,
-                            onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lesson.pdfUrl))) } },
-                            modifier = Modifier.fillMaxWidth(),
+                            goldAccent = false,
+                            onClick = { showAttachedPdf = true },
+                            modifier = Modifier.fillMaxWidth().testTag("lesson_open_attached_pdf"),
                         )
                     }
                     Spacer(Modifier.height(10.dp))

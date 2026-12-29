@@ -173,6 +173,7 @@ service cloud.firestore {
              data.accessLevel in ['FREE', 'PRO'] &&
              data.visibility in ['PUBLIC', 'ARCHIVED'] &&
              data.memberCount is int && data.memberCount >= 0 && data.memberCount <= 1000000 &&
+             (!('allowLinks' in data) || data.allowLinks is bool) &&
              data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
              isValidPastOrNowTimestamp(data.createdAt) &&
              isValidPastOrNowTimestamp(data.updatedAt);
@@ -187,7 +188,14 @@ service cloud.firestore {
              data.authorRole in ['STUDENT', 'TEACHER', 'ADMIN'] &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
              isValidOptionalString(data, 'attachmentLabel', 140) &&
+             isValidOptionalString(data, 'replyToMessageId', 128) &&
+             isValidOptionalString(data, 'replyToAuthorName', 80) &&
+             isValidOptionalString(data, 'replyToBody', 200) &&
              isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function hasExternalLink(text) {
+      return text.matches('(?is).*(https?://|www\\.|t\\.me/|telegram\\.me/|wa\\.me/|chat\\.whatsapp\\.com/|bit\\.ly/|tinyurl\\.com/|youtu\\.be/|youtube\\.com/|tiktok\\.com/).*');
     }
 
     function isValidAnnouncement(data) {
@@ -455,11 +463,11 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(communityId) && isValidCommunity(incoming()) &&
                        incoming().createdByUid == request.auth.uid &&
                        incoming().keys().hasAll(['name', 'description', 'communityType', 'grade', 'subject', 'accessLevel', 'visibility', 'memberCount', 'createdByUid', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'accessLevel', 'visibility', 'memberCount', 'createdByUid', 'createdAt', 'updatedAt']);
+                       incoming().keys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'accessLevel', 'visibility', 'memberCount', 'allowLinks', 'createdByUid', 'createdAt', 'updatedAt']);
       allow update: if isSignedIn() && isValidId(communityId) && isValidCommunity(incoming()) &&
                        incoming().createdByUid == existing().createdByUid &&
                        incoming().createdAt == existing().createdAt && (
-                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'accessLevel', 'visibility', 'memberCount', 'updatedAt'])) ||
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'accessLevel', 'visibility', 'memberCount', 'allowLinks', 'updatedAt'])) ||
                          (existing().visibility == 'PUBLIC' && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
                        );
       allow delete: if isAdmin() && isValidId(communityId);
@@ -472,7 +480,7 @@ service cloud.firestore {
                          incoming().communityId == communityId &&
                          incoming().authorUid == request.auth.uid &&
                          incoming().keys().hasAll(['communityId', 'communityType', 'communityVisibility', 'authorUid', 'authorName', 'authorRole', 'body', 'createdAt']) &&
-                         incoming().keys().hasOnly(['communityId', 'communityType', 'communityVisibility', 'authorUid', 'authorName', 'authorRole', 'body', 'attachmentLabel', 'createdAt']) &&
+                         incoming().keys().hasOnly(['communityId', 'communityType', 'communityVisibility', 'authorUid', 'authorName', 'authorRole', 'body', 'attachmentLabel', 'replyToMessageId', 'replyToAuthorName', 'replyToBody', 'createdAt']) &&
                          exists(/databases/$(database)/documents/communities/$(communityId)) &&
                          get(/databases/$(database)/documents/communities/$(communityId)).data.visibility == incoming().communityVisibility &&
                          get(/databases/$(database)/documents/communities/$(communityId)).data.communityType == incoming().communityType &&
@@ -480,7 +488,12 @@ service cloud.firestore {
                            isAdmin() ||
                            (incoming().authorRole == 'STUDENT' &&
                             incoming().communityVisibility == 'PUBLIC' &&
-                            incoming().communityType == 'GROUP')
+                            incoming().communityType == 'GROUP' &&
+                            (
+                              ('allowLinks' in get(/databases/$(database)/documents/communities/$(communityId)).data &&
+                               get(/databases/$(database)/documents/communities/$(communityId)).data.allowLinks == true) ||
+                              !hasExternalLink(incoming().body)
+                            ))
                          );
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(communityId) && isValidId(messageId) && (existing().authorUid == request.auth.uid || isAdmin());

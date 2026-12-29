@@ -11,13 +11,16 @@ import com.example.data.ExamQuestion
 import com.example.data.Grade
 import com.example.data.Lesson
 import com.example.data.LibraryItem
+import com.example.data.MediaUrlHelper
 import com.example.data.MistakeEntry
 import com.example.data.PlanTier
+import com.example.data.ReelSourceType
 import com.example.data.StudyShort
 import com.example.data.StudyTask
 import com.example.data.Track
 import com.example.data.UserProfile
 import com.example.data.UserRole
+import com.example.data.WatchAndDownloadStore
 import com.example.data.engine.AcademicProfile
 import com.example.data.engine.AssessmentEngine
 import com.example.data.engine.ContentLifecycleStatus
@@ -591,5 +594,105 @@ class AlQimmaEnginesTest {
         val promptCtx = bundle.toPromptContext()
         assertTrue(promptCtx.contains("لا تخلط مناهج أخرى"))
         assertTrue(promptCtx.contains("قانون أوم"))
+    }
+
+    @Test
+    fun mediaUrlHelper_andWatchStore_handleTikTokYouTubeResumeAndCommunities() {
+        // YouTube live & normal parsing
+        assertEquals("dQw4w9WgXcQ", MediaUrlHelper.extractYouTubeVideoId("https://www.youtube.com/live/dQw4w9WgXcQ?feature=share"))
+        assertEquals(ReelSourceType.YOUTUBE, MediaUrlHelper.detectReelSource("https://www.youtube.com/shorts/dQw4w9WgXcQ"))
+        assertEquals("يوتيوب (مدمج)", MediaUrlHelper.sourceLabelAr("https://youtu.be/dQw4w9WgXcQ"))
+
+        // TikTok standard, item_id & short redirect detection
+        assertEquals("7312345678901234567", MediaUrlHelper.extractTikTokVideoId("https://www.tiktok.com/@teacher/video/7312345678901234567"))
+        assertEquals("7312345678901234567", MediaUrlHelper.extractTikTokVideoId("https://www.tiktok.com/share?item_id=7312345678901234567"))
+        assertTrue(MediaUrlHelper.isTikTokShortUrl("https://vm.tiktok.com/ZM6abc123/"))
+        assertTrue(MediaUrlHelper.isTikTokShortUrl("https://vt.tiktok.com/ZS8xyz999/"))
+        assertEquals(ReelSourceType.TIKTOK, MediaUrlHelper.detectReelSource("https://vm.tiktok.com/ZM6abc123/"))
+        assertEquals("تيك توك (مدمج)", MediaUrlHelper.sourceLabelAr("https://vt.tiktok.com/ZS8xyz999/"))
+
+        // Direct MP4 & insecure HTTP rejection
+        assertEquals(ReelSourceType.DIRECT_VIDEO, MediaUrlHelper.detectReelSource("https://cdn.example.com/lesson.mp4"))
+        assertEquals(ReelSourceType.UNSUPPORTED, MediaUrlHelper.detectReelSource("http://insecure.example.com/lesson.mp4"))
+
+        // Upgraded YouTube IFrame HTML with resume start & JS API controls
+        val ytHtml = MediaUrlHelper.buildYouTubeIframeHtml(
+            rawUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            lowData = false,
+            startSeconds = 125L,
+        )
+        assertNotNull(ytHtml)
+        assertTrue(ytHtml!!.contains("start=125"))
+        assertTrue(ytHtml.contains("vq=hd720"))
+        assertTrue(ytHtml.contains("qimmaSetRate"))
+        assertTrue(ytHtml.contains("qimmaSetQuality"))
+        assertTrue(ytHtml.contains("qimmaGetState"))
+
+        // TikTok embed v2 HTML with resolved video ID from short link
+        val ttHtml = MediaUrlHelper.buildTikTokIframeHtml(
+            rawUrl = "https://vm.tiktok.com/ZM6abc123/",
+            resolvedVideoId = "7312345678901234567",
+        )
+        assertNotNull(ttHtml)
+        assertTrue(ttHtml!!.contains("https://www.tiktok.com/embed/v2/7312345678901234567"))
+
+        // Persistent resume seconds & community join state
+        val ctx = appContext()
+        WatchAndDownloadStore.saveLessonResumeSeconds(ctx, "lesson_phy_1", 240L, "u_test")
+        assertEquals(240L, WatchAndDownloadStore.getLessonResumeSeconds(ctx, "lesson_phy_1", "u_test"))
+        assertEquals("lesson_phy_1", WatchAndDownloadStore.getLastWatchedLessonId(ctx, "u_test"))
+
+        assertFalse(WatchAndDownloadStore.isCommunityJoined(ctx, "grp_phys_3", "u_test"))
+        WatchAndDownloadStore.markCommunityJoined(ctx, "grp_phys_3", "u_test")
+        assertTrue(WatchAndDownloadStore.isCommunityJoined(ctx, "grp_phys_3", "u_test"))
+    }
+
+    @Test
+    fun academicBadge_linkGuard_andExplicitYouTubeQuality_workAccurately() {
+        // Baccalaureate Grade 2 MUST reflect real system, track & elective — never "علمي علوم"
+        val bacG2Eng = AcademicProfile(
+            system = EducationSystem.BACCALAUREATE,
+            grade = Grade.SECOND,
+            bacTrack = BaccalaureateTrack.ENGINEERING_CS,
+            bacElective = "البرمجة والذكاء الاصطناعي",
+        )
+        val badge = EducationalIdentityEngine.formatAcademicBadgeAr(bacG2Eng)
+        assertTrue(badge.contains("ثانية بكالوريا"))
+        assertTrue(badge.contains(BaccalaureateTrack.ENGINEERING_CS.labelAr))
+        assertTrue(badge.contains("البرمجة والذكاء الاصطناعي"))
+        assertFalse(badge.contains("علمي علوم"))
+
+        val bacG1 = AcademicProfile(system = EducationSystem.BACCALAUREATE, grade = Grade.FIRST)
+        assertEquals("أولى بكالوريا (السنة التأسيسية)", EducationalIdentityEngine.formatAcademicBadgeAr(bacG1))
+
+        val thanaweyaG1 = AcademicProfile(system = EducationSystem.THANAWEya, grade = Grade.FIRST)
+        assertEquals("أولى ثانوي (عام)", EducationalIdentityEngine.formatAcademicBadgeAr(thanaweyaG1))
+
+        // Anti-link guard blocks links & shorteners while allowing normal Arabic math/page refs
+        assertTrue(com.example.data.CommunityLinkGuard.containsExternalLink("شوف ده https://t.me/spamgroup"))
+        assertTrue(com.example.data.CommunityLinkGuard.containsExternalLink("http://example.com"))
+        assertTrue(com.example.data.CommunityLinkGuard.containsExternalLink("انضم على t.me/abc123"))
+        assertTrue(com.example.data.CommunityLinkGuard.containsExternalLink("راسلني wa.me/201000000000"))
+        assertTrue(com.example.data.CommunityLinkGuard.containsExternalLink("www.google.com"))
+        assertTrue(com.example.data.CommunityLinkGuard.containsExternalLink("افتح موقع spam-site.xyz"))
+        assertFalse(com.example.data.CommunityLinkGuard.containsExternalLink("حد حل سؤال ص.25 رقم 3؟"))
+        assertFalse(com.example.data.CommunityLinkGuard.containsExternalLink("الناتج يساوي 1.5 + 2.3 = 3.8"))
+
+        // Explicit YouTube quality vq parameter generation
+        val url1080 = MediaUrlHelper.extractYouTubeEmbedUrl(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            qualityVq = VideoQualityPref.FULL_HD_1080P.youtubeVq,
+            startSeconds = 90L,
+        )
+        assertNotNull(url1080)
+        assertTrue(url1080!!.contains("vq=hd1080"))
+        assertTrue(url1080.contains("start=90"))
+
+        val urlAuto = MediaUrlHelper.extractYouTubeEmbedUrl(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            qualityVq = VideoQualityPref.AUTO.youtubeVq,
+        )
+        assertNotNull(urlAuto)
+        assertFalse(urlAuto!!.contains("vq="))
     }
 }

@@ -1149,13 +1149,27 @@ private fun AuthenticatedShell(
                                                 messagesState = messagesState,
                                                 onOpenCommunity = openCommunity,
                                                 onJoinCommunity = { vm.joinCommunity(it) },
-                                                onSendMessage = { comm, body ->
+                                                onSendMessage = { comm, body, replyTo ->
                                                     vm.sendCommunityMessage(
                                                         community = comm,
                                                         authorName = profile?.displayName ?: displayName,
                                                         authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
                                                         body = body,
+                                                        replyToMessageId = replyTo?.id.orEmpty(),
+                                                        replyToAuthorName = replyTo?.authorName.orEmpty(),
+                                                        replyToBody = replyTo?.body?.take(180).orEmpty(),
                                                     )
+                                                },
+                                                onDeleteMessage = { comm, msg ->
+                                                    vm.deleteCommunityMessage(comm.id, msg.id)
+                                                },
+                                                onToggleAllowLinks = { comm, allow ->
+                                                    vm.updateCommunityAllowLinks(comm.id, allow)
+                                                    activeCommunity = comm.copy(allowLinks = allow)
+                                                },
+                                                onUpdatePinnedNotice = { comm, notice ->
+                                                    vm.updateCommunityPinnedNotice(comm.id, notice)
+                                                    activeCommunity = comm.copy(pinnedNotice = notice)
                                                 },
                                                 onOpenRedeemCode = { showRedeemDialog = true },
                                                 onOpenCompetitions = { showCompetitions = true },
@@ -1186,6 +1200,10 @@ private fun AuthenticatedShell(
                                                 val saved = newMeta.copy(onboardingCompleted = true)
                                                 LocalSocialStore.saveAccountMeta(context, uid, saved, isOwner = isAdmin)
                                                 localMeta = saved
+                                            },
+                                            academicProfile = academicProfile,
+                                            onUpdateAcademicProfile = { updated ->
+                                                academicProfile = updated
                                             },
                                             onOpenPlans = { showPlansSheet = true },
                                             onOpenOfflineHub = { showOfflineHub = true },
@@ -1244,9 +1262,7 @@ private fun AuthenticatedShell(
     }
 
     if (showPlansSheet) {
-        val gradeLabel = if (profile != null) {
-            CurriculumFilter.gradeTrackTitle(localMeta.system, profile.gradeEnum, profile.trackEnum, localMeta.baccalaureateTrack)
-        } else ""
+        val gradeLabel = EducationalIdentityEngine.formatAcademicBadgeAr(academicProfile)
         SubscriptionPlansSheet(
             currentPlan = profile?.planEnum ?: PlanTier.FREE,
             studentName = effectiveAuthorName,
@@ -1272,11 +1288,23 @@ private fun AuthenticatedShell(
             isOwner = isAdmin,
             onSave = { name, handle, sys, grade, track, bacTrack ->
                 val schoolLabel = studentLocation.toSchoolStorageString().ifBlank { profile.school }
-                vm.updateOwnProfile(name, grade, track, schoolLabel)
+                val savedAcademic = EducationalIdentityEngine.saveProfile(
+                    context = context,
+                    rawProfile = academicProfile.copy(
+                        accountKey = uid,
+                        system = sys,
+                        grade = grade,
+                        track = track,
+                        bacTrack = bacTrack,
+                    ),
+                )
+                academicProfile = savedAcademic
+                vm.updateOwnProfile(name, savedAcademic.grade, savedAcademic.track, schoolLabel)
                 val updatedMeta = localMeta.copy(
                     username = handle,
-                    system = sys,
-                    baccalaureateTrack = bacTrack,
+                    system = savedAcademic.system,
+                    baccalaureateTrack = savedAcademic.bacTrack,
+                    selectedBacElective = savedAcademic.bacElective,
                     verificationStatus = if (isAdmin) VerificationStatus.VERIFIED else localMeta.verificationStatus,
                     onboardingCompleted = true,
                 )

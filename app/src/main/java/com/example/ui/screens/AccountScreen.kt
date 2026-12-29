@@ -89,6 +89,9 @@ import com.example.data.TaskPriority
 import com.example.data.Track
 import com.example.data.UserProfile
 import com.example.data.VerificationStatus
+import com.example.data.engine.AcademicProfile
+import com.example.data.engine.EducationalIdentityEngine
+import com.example.ui.components.AcademicSelectorsBlock
 import com.example.ui.components.AccountVerificationDialog
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
@@ -104,8 +107,10 @@ import com.example.ui.components.accentTextColor
 import com.example.ui.components.computeAchievements
 import com.example.ui.components.computeStudentLevel
 import com.example.ui.theme.AccentBronze
+import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentSilver
+import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
@@ -137,11 +142,27 @@ fun AccountScreen(
     onDeleteAccount: (() -> Unit)? = null,
     localMeta: LocalAccountMeta = LocalAccountMeta(),
     onSaveMeta: (LocalAccountMeta) -> Unit = {},
+    academicProfile: AcademicProfile? = null,
+    onUpdateAcademicProfile: ((AcademicProfile) -> Unit)? = null,
     onOpenPlans: () -> Unit = onOpenRedeemCode,
     onOpenOfflineHub: () -> Unit = {},
     onLocationSaved: (StudentLocation) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resolvedAcademicProfile = remember(academicProfile, profile?.grade, profile?.track, localMeta.system, localMeta.baccalaureateTrack, localMeta.selectedBacElective) {
+        val base = academicProfile ?: AcademicProfile(
+            accountKey = profile?.userId?.ifBlank { localMeta.username } ?: "default",
+            system = localMeta.system,
+            grade = profile?.gradeEnum ?: Grade.THIRD,
+            track = profile?.trackEnum ?: Track.SCIENCE,
+            bacTrack = localMeta.baccalaureateTrack,
+            bacElective = localMeta.selectedBacElective,
+        )
+        EducationalIdentityEngine.normalizeProfile(base)
+    }
+    val realAcademicBadge = remember(resolvedAcademicProfile) {
+        EducationalIdentityEngine.formatAcademicBadgeAr(resolvedAcademicProfile)
+    }
     var tab by remember { mutableIntStateOf(0) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showAddTask by remember { mutableStateOf(false) }
@@ -177,28 +198,57 @@ fun AccountScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // Upgraded Profile + Royal VIP Level Banner
+                    // Executive Owner Command Profile OR Student Royal Profile Banner
                     item {
+                        val showOwnerHero = isAdmin && !previewAsStudent
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = Color.Transparent,
                             border = BorderStroke(
-                                width = if (hasPro) 2.dp else 1.5.dp,
-                                color = if (hasPro) QimmaGold else QimmaGold.copy(0.45f),
+                                width = if (showOwnerHero || hasPro) 1.5.dp else 1.dp,
+                                color = when {
+                                    showOwnerHero -> QimmaElectric.copy(alpha = 0.72f)
+                                    hasPro -> QimmaGold.copy(alpha = 0.8f)
+                                    else -> QimmaElectric.copy(alpha = 0.35f)
+                                },
                             ),
-                            shadowElevation = if (hasPro) 12.dp else 6.dp,
+                            shadowElevation = if (showOwnerHero || hasPro) 10.dp else 4.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        if (hasPro) listOf(NavyDeep, QimmaPrimaryDeep, Color(0xFF3E2D0A))
-                                        else listOf(QimmaPrimary, QimmaPrimaryDeep, NavyDeep)
+                                        when {
+                                            showOwnerHero -> listOf(NavyDeep, QimmaPrimaryDeep, Color(0xFF062C30))
+                                            hasPro -> listOf(NavyDeep, QimmaPrimaryDeep, Color(0xFF1F2B56))
+                                            else -> listOf(QimmaPrimaryDeep, QimmaPrimary.copy(alpha = 0.92f))
+                                        }
                                     )
                                 ),
                         ) {
                             Column(modifier = Modifier.padding(18.dp)) {
-                                if (hasPro) {
+                                if (showOwnerHero) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        AlQimmaBadge(
+                                            text = "مركز قيادة المالك",
+                                            containerColor = QimmaGold,
+                                            contentColor = NavyDeep,
+                                            icon = Icons.Rounded.AdminPanelSettings,
+                                        )
+                                        AlQimmaBadge(
+                                            text = "صلاحيات كاملة",
+                                            containerColor = AccentEmerald.copy(alpha = 0.22f),
+                                            contentColor = QimmaElectric,
+                                            icon = Icons.Rounded.Verified,
+                                        )
+                                    }
+                                } else if (hasPro) {
                                     Row(
                                         modifier = Modifier.padding(bottom = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -219,8 +269,14 @@ fun AccountScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(CircleShape)
-                                            .background(if (hasPro) QimmaGold.copy(alpha = 0.2f) else Color.Transparent)
-                                            .padding(if (hasPro) 3.dp else 0.dp),
+                                            .background(
+                                                when {
+                                                    showOwnerHero -> QimmaElectric.copy(alpha = 0.16f)
+                                                    hasPro -> QimmaGold.copy(alpha = 0.18f)
+                                                    else -> Color.White.copy(alpha = 0.12f)
+                                                }
+                                            )
+                                            .padding(if (showOwnerHero || hasPro) 3.dp else 0.dp),
                                     ) {
                                         AlQimmaXpRing(
                                             level = levelInfo.level,
@@ -230,7 +286,8 @@ fun AccountScreen(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة",
+                                            profile?.displayName?.ifBlank { if (showOwnerHero) "مالك منصة القمة" else "طالب القمة" }
+                                                ?: if (showOwnerHero) "مالك منصة القمة" else "طالب القمة",
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = Color.White,
@@ -242,49 +299,101 @@ fun AccountScreen(
                                             verified = isAdmin || localMeta.verificationStatus == VerificationStatus.VERIFIED,
                                         )
                                         Text(
-                                            "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
+                                            if (showOwnerHero) "إدارة المحتوى • الاشتراكات • القنوات والمجموعات"
+                                            else realAcademicBadge,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color.White.copy(0.84f),
+                                            color = Color.White.copy(0.88f),
+                                            fontWeight = FontWeight.Medium,
                                         )
                                         Spacer(Modifier.height(6.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            AlQimmaBadge(
-                                                text = levelInfo.titleAr,
-                                                containerColor = Color.White.copy(0.18f),
-                                                contentColor = Color.White,
-                                            )
-                                            AlQimmaBadge(
-                                                text = profile?.planEnum?.labelAr ?: "مجاني",
-                                                containerColor = QimmaGold.copy(0.24f),
-                                                contentColor = QimmaGold,
-                                                icon = Icons.Rounded.WorkspacePremium,
-                                            )
-                                            if (isAdmin) {
-                                                AlQimmaBadge(text = "المالك", containerColor = QimmaGold, contentColor = NavyDeep)
+                                            if (showOwnerHero) {
+                                                AlQimmaBadge(
+                                                    text = "المؤسس والمالك",
+                                                    containerColor = Color.White.copy(0.14f),
+                                                    contentColor = QimmaElectric,
+                                                )
+                                                AlQimmaBadge(
+                                                    text = "مباشر",
+                                                    containerColor = AccentEmerald.copy(0.22f),
+                                                    contentColor = StatusSuccessDark,
+                                                )
+                                            } else {
+                                                AlQimmaBadge(
+                                                    text = levelInfo.titleAr,
+                                                    containerColor = Color.White.copy(0.18f),
+                                                    contentColor = Color.White,
+                                                )
+                                                AlQimmaBadge(
+                                                    text = profile?.planEnum?.labelAr ?: "مجاني",
+                                                    containerColor = if (hasPro) QimmaGold.copy(0.24f) else Color.White.copy(0.14f),
+                                                    contentColor = if (hasPro) QimmaGold else Color.White,
+                                                    icon = Icons.Rounded.WorkspacePremium,
+                                                )
                                             }
                                         }
                                     }
                                 }
                                 Spacer(Modifier.height(14.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                    OutlinedButton(
-                                        onClick = { showEditProfile = true },
-                                        border = BorderStroke(1.dp, Color.White.copy(0.45f)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp),
-                                    ) {
-                                        Text("تعديل البيانات", color = Color.White)
+                                if (showOwnerHero) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        AlQimmaGradientButton(
+                                            text = "استوديو المالك",
+                                            icon = Icons.Rounded.AdminPanelSettings,
+                                            goldAccent = true,
+                                            onClick = onOpenOwnerDashboard,
+                                            modifier = Modifier
+                                                .weight(1.2f)
+                                                .testTag("owner_hero_open_studio"),
+                                        )
+                                        OutlinedButton(
+                                            onClick = { onTogglePreviewAsStudent(true) },
+                                            border = BorderStroke(1.dp, QimmaElectric.copy(alpha = 0.6f)),
+                                            modifier = Modifier
+                                                .weight(0.95f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("owner_hero_preview_student"),
+                                        ) {
+                                            Text("معاينة كطالب", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
-                                    AlQimmaGradientButton(
-                                        text = "تفعيل كود",
-                                        icon = Icons.Rounded.Key,
-                                        goldAccent = true,
-                                        onClick = onOpenRedeemCode,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("account_redeem_button"),
-                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = { showEditProfile = true },
+                                            border = BorderStroke(1.dp, Color.White.copy(0.32f)),
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                        ) {
+                                            Text("تعديل الحساب", color = Color.White, maxLines = 1)
+                                        }
+                                        OutlinedButton(
+                                            onClick = onOpenRedeemCode,
+                                            border = BorderStroke(1.dp, Color.White.copy(0.32f)),
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                        ) {
+                                            Text("تجربة كود", color = Color.White, maxLines = 1)
+                                        }
+                                    }
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = { showEditProfile = true },
+                                            border = BorderStroke(1.dp, Color.White.copy(0.42f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp),
+                                        ) {
+                                            Text("تعديل البيانات", color = Color.White)
+                                        }
+                                        AlQimmaGradientButton(
+                                            text = "تفعيل كود",
+                                            icon = Icons.Rounded.Key,
+                                            onClick = onOpenRedeemCode,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("account_redeem_button"),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -373,7 +482,7 @@ fun AccountScreen(
                     if (isAdmin) {
                         item {
                             AlQimmaCard(
-                                borderColor = QimmaGold.copy(0.55f),
+                                borderColor = QimmaElectric.copy(0.45f),
                                 onClick = onOpenOwnerDashboard,
                                 modifier = Modifier.testTag("account_owner_dashboard_card"),
                             ) {
@@ -387,13 +496,21 @@ fun AccountScreen(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         modifier = Modifier.weight(1f),
                                     ) {
-                                        Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(28.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(QimmaPrimaryDeep),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(24.dp))
+                                        }
                                         Column {
                                             Text("لوحة تحكم المالك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                             Text("مولد أكواد الاشتراكات، الدروس، الامتحانات، المجموعات والطلاب", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
-                                    AlQimmaBadge(text = "فتح", containerColor = QimmaGold, contentColor = NavyDeep)
+                                    AlQimmaBadge(text = "فتح", containerColor = QimmaPrimary, contentColor = Color.White)
                                 }
                             }
                         }
@@ -436,7 +553,7 @@ fun AccountScreen(
 
                     item {
                         AlQimmaCard(
-                            borderColor = QimmaGold.copy(alpha = 0.55f),
+                            borderColor = MaterialTheme.colorScheme.outlineVariant,
                             onClick = { showCreatorSheet = true },
                             modifier = Modifier.testTag("account_creator_program_card"),
                         ) {
@@ -445,7 +562,7 @@ fun AccountScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Icon(Icons.Rounded.MovieCreation, contentDescription = null, tint = QimmaGold)
+                                Icon(Icons.Rounded.MovieCreation, contentDescription = null, tint = AccentViolet)
                                 Column(Modifier.weight(1f)) {
                                     Text("كن صانع محتوى في القمة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text(
@@ -456,8 +573,8 @@ fun AccountScreen(
                                 }
                                 AlQimmaBadge(
                                     text = "ارفع ريل",
-                                    containerColor = QimmaGold.copy(0.22f),
-                                    contentColor = QimmaGold,
+                                    containerColor = AccentViolet.copy(0.16f),
+                                    contentColor = AccentViolet,
                                 )
                             }
                         }
@@ -496,7 +613,7 @@ fun AccountScreen(
 
                     item {
                         AlQimmaCard(
-                            borderColor = QimmaGold.copy(alpha = 0.4f),
+                            borderColor = MaterialTheme.colorScheme.outlineVariant,
                             onClick = onOpenPlans,
                             modifier = Modifier.testTag("account_plans_card"),
                         ) {
@@ -505,12 +622,12 @@ fun AccountScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = QimmaGold)
+                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = QimmaPrimary)
                                 Column(Modifier.weight(1f)) {
                                     Text("خطط الاشتراك والتواصل عبر تليجرام", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text("استعرض باقات القمة VIP وتواصل للتفعيل الفوري", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                AlQimmaBadge(text = "الخطط", containerColor = QimmaGold.copy(0.2f), contentColor = QimmaGold)
+                                AlQimmaBadge(text = "الخطط", containerColor = QimmaPrimary.copy(0.16f), contentColor = QimmaPrimary)
                             }
                         }
                     }
@@ -518,7 +635,7 @@ fun AccountScreen(
                     item {
                         val isVerified = isAdmin || localMeta.verificationStatus == VerificationStatus.VERIFIED
                         AlQimmaCard(
-                            borderColor = if (isVerified) QimmaGold.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant,
                             onClick = { showVerificationDialog = true },
                             modifier = Modifier.testTag("account_verification_card"),
                         ) {
@@ -556,7 +673,7 @@ fun AccountScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Icon(Icons.Rounded.FamilyRestroom, contentDescription = null, tint = QimmaGold)
+                                Icon(Icons.Rounded.FamilyRestroom, contentDescription = null, tint = AccentCyan)
                                 Column(Modifier.weight(1f)) {
                                     Text("وضع ولي الأمر ومشاركة التقرير", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text("ملخص مستوى الطالب ودرجات الامتحانات والمهام", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -772,9 +889,20 @@ fun AccountScreen(
     if (showEditProfile && profile != null) {
         EditProfileDialog(
             profile = profile,
+            initialAcademicProfile = resolvedAcademicProfile,
             onDismiss = { showEditProfile = false },
-            onSave = { name, grade, track, school, loc ->
-                onUpdateProfile(name, grade, track, school)
+            onSave = { name, updatedAcademic, school, loc ->
+                val cleanAcademic = EducationalIdentityEngine.saveProfile(context, updatedAcademic)
+                onUpdateProfile(name, cleanAcademic.grade, cleanAcademic.track, school)
+                onSaveMeta(
+                    localMeta.copy(
+                        system = cleanAcademic.system,
+                        baccalaureateTrack = cleanAcademic.bacTrack,
+                        selectedBacElective = cleanAcademic.bacElective,
+                        onboardingCompleted = true,
+                    )
+                )
+                onUpdateAcademicProfile?.invoke(cleanAcademic)
                 onLocationSaved(loc)
                 showEditProfile = false
             },
@@ -798,7 +926,7 @@ fun AccountScreen(
             currentStatus = currentStatus,
             username = currentHandle,
             displayName = profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة",
-            gradeLabel = "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
+            gradeLabel = realAcademicBadge,
             onSubmit = { handle, note ->
                 onSaveMeta(
                     localMeta.copy(
@@ -960,47 +1088,56 @@ fun RedeemCodeDialog(
 @Composable
 private fun EditProfileDialog(
     profile: UserProfile,
+    initialAcademicProfile: AcademicProfile,
     onDismiss: () -> Unit,
-    onSave: (String, Grade, Track, String, StudentLocation) -> Unit,
+    onSave: (String, AcademicProfile, String, StudentLocation) -> Unit,
 ) {
     val context = LocalContext.current
     val ownerKey = profile.userId.ifBlank { profile.id }.ifBlank { "default" }
     var name by remember { mutableStateOf(profile.displayName) }
     var location by remember(ownerKey) { mutableStateOf(EgyptLocations.loadLocation(context, ownerKey)) }
-    var grade by remember { mutableStateOf(profile.gradeEnum) }
-    var track by remember { mutableStateOf(profile.trackEnum) }
+    var system by remember(initialAcademicProfile) { mutableStateOf(initialAcademicProfile.system) }
+    var grade by remember(initialAcademicProfile) { mutableStateOf(initialAcademicProfile.grade) }
+    var track by remember(initialAcademicProfile) { mutableStateOf(initialAcademicProfile.track) }
+    var bacTrack by remember(initialAcademicProfile) { mutableStateOf(initialAcademicProfile.bacTrack) }
+    var bacElective by remember(initialAcademicProfile) {
+        mutableStateOf(
+            initialAcademicProfile.bacElective.ifBlank {
+                initialAcademicProfile.bacTrack.electiveChoices.firstOrNull().orEmpty()
+            }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تعديل بيانات الطالب") },
+        title = { Text("تعديل بيانات الطالب والمسار", fontWeight = FontWeight.ExtraBold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("الصف الدراسي", style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(Grade.entries) { g ->
-                        FilterChip(
-                            selected = grade == g,
-                            onClick = { grade = g },
-                            label = { Text(g.labelAr) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
-                    }
-                }
-                Text("الشعبة", style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(Track.entries) { t ->
-                        FilterChip(
-                            selected = track == t,
-                            onClick = { track = t },
-                            label = { Text(t.labelAr) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
-                    }
-                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("الاسم") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                AcademicSelectorsBlock(
+                    system = system,
+                    grade = grade,
+                    track = track,
+                    bacTrack = bacTrack,
+                    bacElective = bacElective,
+                    onSystemChange = { system = it },
+                    onGradeChange = { grade = it },
+                    onTrackChange = { track = it },
+                    onBacTrackChange = { newTrack ->
+                        bacTrack = newTrack
+                        bacElective = newTrack.electiveChoices.firstOrNull().orEmpty()
+                    },
+                    onBacElectiveChange = { bacElective = it },
+                )
                 EgyptLocationPicker(
                     location = location,
                     onLocationChange = { location = it },
@@ -1014,10 +1151,20 @@ private fun EditProfileDialog(
                     if (location.governorate.isNotBlank() || location.schoolName.isNotBlank()) {
                         EgyptLocations.saveLocation(context, ownerKey, location)
                     }
-                    onSave(name, grade, track, savedSchool, location)
+                    val updatedAcademic = EducationalIdentityEngine.normalizeProfile(
+                        initialAcademicProfile.copy(
+                            accountKey = ownerKey,
+                            system = system,
+                            grade = grade,
+                            track = track,
+                            bacTrack = bacTrack,
+                            bacElective = bacElective,
+                        )
+                    )
+                    onSave(name.trim().ifBlank { profile.displayName }, updatedAcademic, savedSchool, location)
                 },
                 modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text("حفظ") }
+            ) { Text("حفظ", fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("إلغاء") }

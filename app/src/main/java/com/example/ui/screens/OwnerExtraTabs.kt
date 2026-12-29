@@ -47,9 +47,12 @@ import com.example.data.Competition
 import com.example.data.CompetitionStatus
 import com.example.data.EGYPTIAN_SUBJECTS
 import com.example.data.ExamQuestion
+import com.example.data.Grade
 import com.example.data.GradeScope
 import com.example.data.LibraryItem
+import com.example.data.MediaUrlHelper
 import com.example.data.QuestionStatus
+import com.example.data.ReelSourceType
 import com.example.data.StudyShort
 import com.example.data.SupportTicket
 import com.example.data.TeacherQuestion
@@ -58,6 +61,8 @@ import com.example.data.Track
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaGradientButton
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.StatusDangerDark
@@ -70,14 +75,22 @@ fun MultiQuestionExamDialog(
     initialTitle: String = "",
     initialSubject: String = EGYPTIAN_SUBJECTS.first(),
     initialDuration: Int = 15,
+    initialGrade: Grade = Grade.THIRD,
+    initialTrack: Track = Track.SCIENCE,
+    initialAccess: AccessLevel = AccessLevel.FREE,
     initialQuestions: List<ExamQuestion> = emptyList(),
     showPrizeField: Boolean = false,
+    showTargetingFields: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (title: String, subject: String, durationMins: Int, prizeBadge: String, questions: List<ExamQuestion>) -> Unit,
+    onSaveWithTargeting: ((title: String, subject: String, durationMins: Int, prizeBadge: String, grade: Grade, track: Track, access: AccessLevel, questions: List<ExamQuestion>) -> Unit)? = null,
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var subject by remember { mutableStateOf(initialSubject) }
     var mins by remember { mutableStateOf(initialDuration.toString()) }
+    var grade by remember { mutableStateOf(initialGrade) }
+    var track by remember { mutableStateOf(initialTrack) }
+    var access by remember { mutableStateOf(initialAccess) }
     var prize by remember { mutableStateOf("وسام التفوق 🏆 +200 XP") }
     val questions = remember {
         mutableStateListOf<ExamQuestion>().apply { addAll(initialQuestions) }
@@ -105,6 +118,18 @@ fun MultiQuestionExamDialog(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(EGYPTIAN_SUBJECTS.take(8)) { s -> FilterChip(selected = subject == s, onClick = { subject = s }, label = { Text(s) }) }
                 }
+                if (showTargetingFields) {
+                    Text("الصف والمسار ومستوى الوصول:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(Grade.entries) { g -> FilterChip(selected = grade == g, onClick = { grade = g }, label = { Text(g.labelAr) }) }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(Track.entries) { t -> FilterChip(selected = track == t, onClick = { track = t }, label = { Text(t.labelAr) }) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AccessLevel.entries.forEach { a -> FilterChip(selected = access == a, onClick = { access = a }, label = { Text(a.labelAr) }) }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = mins, onValueChange = { mins = it.filter(Char::isDigit).take(3) }, label = { Text("الدقائق") }, modifier = Modifier.weight(0.5f), singleLine = true)
                     if (showPrizeField) {
@@ -113,7 +138,7 @@ fun MultiQuestionExamDialog(
                 }
 
                 if (questions.isNotEmpty()) {
-                    Text("الأسئلة المضافة:", style = MaterialTheme.typography.labelLarge, color = QimmaGold)
+                    Text("الأسئلة المضافة:", style = MaterialTheme.typography.labelLarge, color = QimmaElectric)
                     questions.forEachIndexed { idx, q ->
                         AlQimmaCard(contentPadding = PaddingValues(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -166,7 +191,14 @@ fun MultiQuestionExamDialog(
         confirmButton = {
             TextButton(
                 enabled = title.isNotBlank() && questions.isNotEmpty(),
-                onClick = { onSave(title, subject, mins.toIntOrNull() ?: 15, prize, questions.toList()) },
+                onClick = {
+                    val dMins = mins.toIntOrNull() ?: 15
+                    if (onSaveWithTargeting != null) {
+                        onSaveWithTargeting(title, subject, dMins, prize, grade, track, access, questions.toList())
+                    } else {
+                        onSave(title, subject, dMins, prize, questions.toList())
+                    }
+                },
             ) { Text("حفظ ونشر") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
@@ -425,26 +457,54 @@ fun OwnerLibraryAndShortsTab(
     if (showAddLib) {
         var title by remember { mutableStateOf("") }
         var subj by remember { mutableStateOf(EGYPTIAN_SUBJECTS.first()) }
+        var gradeScope by remember { mutableStateOf(GradeScope.ALL) }
         var teacher by remember { mutableStateOf("فريق القمة") }
         var desc by remember { mutableStateOf("") }
         var pages by remember { mutableStateOf("24") }
         var url by remember { mutableStateOf("") }
         var access by remember { mutableStateOf(AccessLevel.FREE) }
+        val urlTrimmed = url.trim()
+        val pdfOk = urlTrimmed.isEmpty() || MediaUrlHelper.isSafeHttpsUrl(urlTrimmed)
 
         AlertDialog(
             onDismissRequest = { showAddLib = false },
             title = { Text("إضافة مذكرة PDF") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان المذكرة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(EGYPTIAN_SUBJECTS.take(8)) { s -> FilterChip(selected = subj == s, onClick = { subj = s }, label = { Text(s) }) }
+                    }
+                    Text("الصف المستهدف:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(GradeScope.entries) { g -> FilterChip(selected = gradeScope == g, onClick = { gradeScope = g }, label = { Text(g.labelAr) }) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("المدرس") }, modifier = Modifier.weight(1f), singleLine = true)
                         OutlinedTextField(value = pages, onValueChange = { pages = it.filter(Char::isDigit).take(4) }, label = { Text("الصفحات") }, modifier = Modifier.weight(0.6f), singleLine = true)
                     }
-                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط PDF (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text("رابط PDF آمن HTTPS (اختياري)") },
+                        singleLine = true,
+                        isError = !pdfOk,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (urlTrimmed.isNotEmpty()) {
+                        AlQimmaBadge(
+                            text = if (MediaUrlHelper.isDirectPdfUrl(urlTrimmed)) "رابط PDF مباشر صالح ✓"
+                            else if (pdfOk) "رابط HTTPS صالح للمعاينة ✓"
+                            else "استخدم رابط يبدأ بـ https:// فقط",
+                            containerColor = (if (pdfOk) AccentEmerald else StatusDangerDark).copy(alpha = 0.16f),
+                            contentColor = if (pdfOk) AccentEmerald else StatusDangerDark,
+                        )
+                    }
                     OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("ملخص المذكرة") }, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AccessLevel.entries.forEach { a -> FilterChip(selected = access == a, onClick = { access = a }, label = { Text(a.labelAr) }) }
@@ -452,8 +512,8 @@ fun OwnerLibraryAndShortsTab(
                 }
             },
             confirmButton = {
-                TextButton(enabled = title.isNotBlank(), onClick = {
-                    onCreateLibrary(title, subj, GradeScope.THIRD, teacher, desc, pages.toIntOrNull() ?: 20, url, access)
+                TextButton(enabled = title.isNotBlank() && pdfOk, onClick = {
+                    onCreateLibrary(title.trim(), subj, gradeScope, teacher.trim(), desc.trim(), pages.toIntOrNull() ?: 20, urlTrimmed, access)
                     showAddLib = false
                 }) { Text("نشر") }
             },
@@ -464,27 +524,58 @@ fun OwnerLibraryAndShortsTab(
     if (showAddShort) {
         var title by remember { mutableStateOf("") }
         var subj by remember { mutableStateOf(EGYPTIAN_SUBJECTS.first()) }
+        var gradeScope by remember { mutableStateOf(GradeScope.ALL) }
         var teacher by remember { mutableStateOf("فريق القمة") }
+        var durationSec by remember { mutableStateOf("60") }
         var takeaway by remember { mutableStateOf("") }
         var url by remember { mutableStateOf("") }
+        val urlTrimmed = url.trim()
+        val detectedSource = remember(urlTrimmed) { MediaUrlHelper.detectReelSource(urlTrimmed) }
+        val sourceBadgeText = remember(urlTrimmed) { MediaUrlHelper.sourceLabelAr(urlTrimmed) }
+        val sourceColor = when (detectedSource) {
+            ReelSourceType.YOUTUBE -> QimmaElectric
+            ReelSourceType.TIKTOK -> AccentViolet
+            ReelSourceType.DIRECT_VIDEO -> AccentEmerald
+            ReelSourceType.UNSUPPORTED -> StatusWarningDark
+        }
 
         AlertDialog(
             onDismissRequest = { showAddShort = false },
             title = { Text("إضافة مقطع ريلز القمة") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان الفكرة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(EGYPTIAN_SUBJECTS.take(8)) { s -> FilterChip(selected = subj == s, onClick = { subj = s }, label = { Text(s) }) }
                     }
-                    OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("صانع المحتوى / المدرس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("الصف المستهدف:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(GradeScope.entries) { g -> FilterChip(selected = gradeScope == g, onClick = { gradeScope = g }, label = { Text(g.labelAr) }) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("صانع المحتوى") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = durationSec, onValueChange = { durationSec = it.filter(Char::isDigit).take(3) }, label = { Text("ثوانٍ") }, singleLine = true, modifier = Modifier.weight(0.55f))
+                    }
                     OutlinedTextField(value = takeaway, onValueChange = { takeaway = it }, label = { Text("الخلاصة في 60 ثانية") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط الفيديو (HTTPS اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط YouTube / TikTok / MP4") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (urlTrimmed.isNotEmpty()) {
+                        AlQimmaBadge(
+                            text = sourceBadgeText,
+                            containerColor = sourceColor.copy(alpha = 0.16f),
+                            contentColor = sourceColor,
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(enabled = title.isNotBlank() && takeaway.isNotBlank(), onClick = {
-                    onCreateShort(title, subj, GradeScope.THIRD, teacher, 60, takeaway, url)
+                    val secs = (durationSec.toIntOrNull() ?: 60).coerceIn(10, 300)
+                    onCreateShort(title.trim(), subj, gradeScope, teacher.trim(), secs, takeaway.trim(), urlTrimmed)
                     showAddShort = false
                 }) { Text("نشر") }
             },

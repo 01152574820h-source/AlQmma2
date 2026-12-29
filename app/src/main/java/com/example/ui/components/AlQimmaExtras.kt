@@ -82,6 +82,7 @@ import com.example.data.Track
 import com.example.data.VerificationStatus
 import com.example.data.VideoComment
 import com.example.data.openTelegramSupport
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
@@ -145,24 +146,26 @@ fun VipPromoBanner(
     val context = LocalContext.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, QimmaElectric.copy(alpha = 0.42f)),
+        shadowElevation = 6.dp,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.horizontalGradient(
+                    Brush.linearGradient(
                         listOf(
-                            QimmaPrimaryDeep.copy(alpha = 0.96f),
-                            QimmaPrimary.copy(alpha = 0.85f),
+                            NavyDeep,
+                            QimmaPrimaryDeep,
+                            Color(0xFF064E54),
                         )
                     )
                 )
                 .padding(16.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -171,33 +174,43 @@ fun VipPromoBanner(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(QimmaGold.copy(alpha = 0.24f)),
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(QimmaGold.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.WorkspacePremium,
                                 contentDescription = null,
                                 tint = QimmaGold,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(25.dp),
                             )
                         }
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "القمة VIP",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                )
+                                AlQimmaBadge(
+                                    text = "تنزيل المذكرات",
+                                    containerColor = QimmaElectric.copy(alpha = 0.2f),
+                                    contentColor = QimmaElectric,
+                                )
+                            }
                             Text(
-                                text = "اشترك في القمة VIP",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
-                            )
-                            Text(
-                                text = "افتح كل المدرسين والمراجعات وبدون إعلانات",
+                                text = "افتح كل المراجعات وتنزيل ملفات PDF أوفلاين بلا إعلانات",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.88f),
+                                color = Color.White.copy(alpha = 0.86f),
                             )
                         }
                     }
@@ -206,7 +219,7 @@ fun VipPromoBanner(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "إخفاء الإعلان",
-                                tint = Color.White.copy(alpha = 0.8f),
+                                tint = Color.White.copy(alpha = 0.72f),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -219,16 +232,16 @@ fun VipPromoBanner(
                     Button(
                         onClick = onOpenPlans,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = QimmaGold,
-                            contentColor = Color.Black,
+                            containerColor = QimmaElectric,
+                            contentColor = NavyDeep,
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("vip_promo_plans_button"),
                     ) {
-                        Text("الخطط والأسعار", fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text("عرض الباقات", fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = {
@@ -237,9 +250,9 @@ fun VipPromoBanner(
                                 "السلام عليكم، أرغب في الاشتراك في باقات منصة القمة VIP.",
                             )
                         },
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -247,7 +260,7 @@ fun VipPromoBanner(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("تليجرام", fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("تفعيل فوري", fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 TextButton(
@@ -290,23 +303,45 @@ fun SubscriptionPlansSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Brush.linearGradient(listOf(NavyDeep, QimmaPrimaryDeep))),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(28.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(26.dp))
+                            Text(
+                                text = "خطط اشتراك القمة VIP",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                            )
+                        }
                         Text(
-                            text = "خطط اشتراك القمّة VIP",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
+                            text = buildString {
+                                append("باقتك الحالية: ${currentPlan.labelAr}")
+                                if (gradeLabel.isNotBlank()) append(" • $gradeLabel")
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = QimmaElectric,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "اختر الباقة المناسبة لك — تفعيل فوري عبر تليجرام أو بكود الاشتراك.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.82f),
                         )
                     }
-                    Text(
-                        text = "باقتك الحالية: ${currentPlan.labelAr} • اختر الباقة وتواصل عبر تليجرام للتفعيل الفوري",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
             items(SUBSCRIPTION_PLAN_OFFERS, key = { it.tier.name }) { offer ->
@@ -316,16 +351,16 @@ fun SubscriptionPlansSheet(
                     onClick = { selectedTier = offer.tier },
                     shape = RoundedCornerShape(20.dp),
                     color = when {
-                        isSelected -> QimmaPrimary.copy(alpha = 0.16f)
-                        offer.highlighted -> QimmaGold.copy(alpha = 0.08f)
+                        isSelected -> QimmaPrimary.copy(alpha = 0.12f)
+                        offer.highlighted -> QimmaPrimary.copy(alpha = 0.05f)
                         else -> MaterialTheme.colorScheme.surfaceContainer
                     },
                     border = BorderStroke(
-                        width = if (isSelected || offer.highlighted) 2.dp else 1.dp,
+                        width = if (isSelected) 2.dp else 1.dp,
                         color = when {
-                            isSelected -> QimmaGold
-                            offer.highlighted -> QimmaGold.copy(alpha = 0.65f)
-                            isCurrent -> QimmaPrimary
+                            isSelected -> QimmaPrimary
+                            offer.highlighted -> QimmaElectric.copy(alpha = 0.55f)
+                            isCurrent -> StatusSuccessDark.copy(alpha = 0.65f)
                             else -> MaterialTheme.colorScheme.outlineVariant
                         },
                     ),
@@ -354,8 +389,15 @@ fun SubscriptionPlansSheet(
                                     offer.badge?.let { badge ->
                                         AlQimmaBadge(
                                             text = badge,
-                                            containerColor = QimmaGold.copy(alpha = 0.22f),
-                                            contentColor = QimmaGold,
+                                            containerColor = if (offer.highlighted) QimmaGold else QimmaPrimary.copy(alpha = 0.16f),
+                                            contentColor = if (offer.highlighted) NavyDeep else QimmaPrimary,
+                                        )
+                                    }
+                                    if (isCurrent) {
+                                        AlQimmaBadge(
+                                            text = "الحالية",
+                                            containerColor = StatusSuccessDark.copy(alpha = 0.16f),
+                                            contentColor = StatusSuccessDark,
                                         )
                                     }
                                 }
@@ -369,7 +411,7 @@ fun SubscriptionPlansSheet(
                                 text = offer.priceLabel,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (offer.tier == PlanTier.FREE) MaterialTheme.colorScheme.onSurface else QimmaGold,
+                                color = if (offer.tier == PlanTier.FREE) MaterialTheme.colorScheme.onSurface else accentTextColor(),
                             )
                         }
                         offer.perks.forEach { perk ->
@@ -392,16 +434,15 @@ fun SubscriptionPlansSheet(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AlQimmaGradientButton(
-                        text = "تواصل للاشتراك (${selectedOffer.title}) عبر تليجرام",
+                        text = "اشترك الآن (${selectedOffer.title}) عبر تليجرام",
                         icon = Icons.AutoMirrored.Rounded.Send,
-                        goldAccent = true,
                         onClick = {
                             val msg = buildString {
                                 append("السلام عليكم، أرغب في الاشتراك في منصة القمة.\n")
                                 append("الباقة: ${selectedOffer.title} (${selectedOffer.priceLabel})\n")
                                 append("الاسم: ${studentName.ifBlank { "طالب" }}\n")
                                 if (username.isNotBlank()) append("اليوزر: @$username\n")
-                                if (gradeLabel.isNotBlank()) append("الصف: $gradeLabel")
+                                if (gradeLabel.isNotBlank()) append("الصف والمسار: $gradeLabel")
                             }
                             openTelegramSupport(context, msg)
                         },
@@ -420,10 +461,10 @@ fun SubscriptionPlansSheet(
                     ) {
                         Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("معايا كود اشتراك — تفعيل الآن")
+                        Text("معايا كود اشتراك — تفعيل فوري")
                     }
                     Text(
-                        text = "رابط الدعم الرسمي: t.me/Students_support_team",
+                        text = "الدعم الرسمي: t.me/Students_support_team",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -1077,7 +1118,7 @@ fun AcademicSetupDialog(
 }
 
 @Composable
-private fun AcademicSelectorsBlock(
+fun AcademicSelectorsBlock(
     system: EducationSystem,
     grade: Grade,
     track: Track,

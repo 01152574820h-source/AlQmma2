@@ -43,18 +43,25 @@ import com.example.data.Exam
 import com.example.data.ExamQuestion
 import com.example.data.Grade
 import com.example.data.GradeScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.example.data.Lesson
+import com.example.data.MediaUrlHelper
 import com.example.data.PlanTier
+import com.example.data.ReelSourceType
 import com.example.data.Track
 import com.example.data.UserProfile
 import com.example.data.UserRole
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaGradientButton
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
+import com.example.ui.theme.StatusWarningDark
 
 @Composable
 fun OwnerContentTab(
@@ -141,9 +148,14 @@ fun OwnerContentTab(
     if (showAddExam) {
         MultiQuestionExamDialog(
             dialogTitle = "إنشاء امتحان",
+            showTargetingFields = true,
             onDismiss = { showAddExam = false },
             onSave = { title, subj, mins, _, questions ->
                 onCreateExam(title, subj, Grade.THIRD, Track.SCIENCE, mins, AccessLevel.FREE, questions)
+                showAddExam = false
+            },
+            onSaveWithTargeting = { title, subj, mins, _, grade, track, access, questions ->
+                onCreateExam(title, subj, grade, track, mins, access, questions)
                 showAddExam = false
             },
         )
@@ -155,10 +167,18 @@ fun OwnerContentTab(
             initialTitle = ex.title,
             initialSubject = ex.subject,
             initialDuration = ex.durationMinutes.toInt(),
+            initialGrade = ex.gradeEnum,
+            initialTrack = Track.safeParse(ex.track),
+            initialAccess = ex.accessEnum,
             initialQuestions = ex.questions,
+            showTargetingFields = true,
             onDismiss = { editingExam = null },
             onSave = { title, subj, mins, _, questions ->
                 onUpdateExam(ex.id, title, subj, ex.gradeEnum, Track.safeParse(ex.track), mins, ex.accessEnum, questions)
+                editingExam = null
+            },
+            onSaveWithTargeting = { title, subj, mins, _, grade, track, access, questions ->
+                onUpdateExam(ex.id, title, subj, grade, track, mins, access, questions)
                 editingExam = null
             },
         )
@@ -168,7 +188,7 @@ fun OwnerContentTab(
 @Composable
 fun OwnerCommunitiesTab(
     communitiesState: UiState<List<Community>>,
-    onCreateCommunity: (String, String, CommunityType, GradeScope, String, String, AccessLevel) -> Unit,
+    onCreateCommunity: (String, String, CommunityType, GradeScope, String, String, AccessLevel, Boolean) -> Unit,
     onDeleteCommunity: (String) -> Unit,
 ) {
     var showCreate by remember { mutableStateOf(false) }
@@ -200,7 +220,16 @@ fun OwnerCommunitiesTab(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(comm.name, style = MaterialTheme.typography.titleSmall)
-                        Text("${comm.typeEnum.labelAr} • ${comm.subject} • ${comm.memberCount} عضو", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            buildString {
+                                append("${comm.typeEnum.labelAr} • ${comm.subject} • ${comm.memberCount} عضو")
+                                if (!isChannel) {
+                                    append(if (comm.allowLinks) " • الروابط مسموحة" else " • بدون روابط")
+                                }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     IconButton(onClick = { onDeleteCommunity(comm.id) }) {
                         Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark)
@@ -218,12 +247,18 @@ fun OwnerCommunitiesTab(
         var subject by remember { mutableStateOf(EGYPTIAN_SUBJECTS.first()) }
         var pinned by remember { mutableStateOf("") }
         var access by remember { mutableStateOf(AccessLevel.FREE) }
+        var allowLinks by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { showCreate = false },
             title = { Text("إنشاء مجموعة / قناة") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         CommunityType.entries.forEach { t ->
                             FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelAr) })
@@ -241,13 +276,30 @@ fun OwnerCommunitiesTab(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AccessLevel.entries.forEach { a -> FilterChip(selected = access == a, onClick = { access = a }, label = { Text(a.labelAr) }) }
                     }
+                    if (type == CommunityType.GROUP) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilterChip(
+                                selected = !allowLinks,
+                                onClick = { allowLinks = false },
+                                label = { Text("منع الروابط (موصى به)") },
+                            )
+                            FilterChip(
+                                selected = allowLinks,
+                                onClick = { allowLinks = true },
+                                label = { Text("السماح بالروابط") },
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
                     enabled = name.isNotBlank() && desc.isNotBlank(),
                     onClick = {
-                        onCreateCommunity(name, desc, type, grade, subject, pinned, access)
+                        onCreateCommunity(name, desc, type, grade, subject, pinned, access, allowLinks)
                         showCreate = false
                     },
                 ) { Text("إنشاء") }
@@ -369,31 +421,59 @@ private fun AddLessonDialog(
     var summary by remember { mutableStateOf("") }
     var access by remember { mutableStateOf(AccessLevel.FREE) }
 
+    val urlTrimmed = url.trim()
+    val detectedSource = remember(urlTrimmed) { MediaUrlHelper.detectReelSource(urlTrimmed) }
+    val sourceBadgeText = remember(urlTrimmed) { MediaUrlHelper.sourceLabelAr(urlTrimmed) }
+    val sourceColor = when (detectedSource) {
+        ReelSourceType.YOUTUBE -> QimmaElectric
+        ReelSourceType.TIKTOK -> AccentViolet
+        ReelSourceType.DIRECT_VIDEO -> AccentEmerald
+        ReelSourceType.UNSUPPORTED -> StatusWarningDark
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("نشر درس جديد") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان الدرس") }, modifier = Modifier.fillMaxWidth())
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(EGYPTIAN_SUBJECTS.take(8)) { s -> FilterChip(selected = subject == s, onClick = { subject = s }, label = { Text(s) }) }
                 }
+                OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("اسم الوحدة") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("المدرس") }, modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(value = mins, onValueChange = { mins = it.filter(Char::isDigit).take(3) }, label = { Text("دقائق") }, modifier = Modifier.weight(0.6f), singleLine = true)
                 }
-                OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط فيديو (اختياري)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط فيديو YouTube / TikTok / MP4") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                if (urlTrimmed.isNotEmpty()) {
+                    AlQimmaBadge(
+                        text = sourceBadgeText,
+                        containerColor = sourceColor.copy(alpha = 0.16f),
+                        contentColor = sourceColor,
+                    )
+                }
                 OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("ملخص الدرس") }, modifier = Modifier.fillMaxWidth())
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(Grade.entries) { g -> FilterChip(selected = grade == g, onClick = { grade = g }, label = { Text(g.labelAr) }) }
-                    items(AccessLevel.entries) { a -> FilterChip(selected = access == a, onClick = { access = a }, label = { Text(a.labelAr) }) }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(Track.entries) { t -> FilterChip(selected = track == t, onClick = { track = t }, label = { Text(t.labelAr) }) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AccessLevel.entries.forEach { a -> FilterChip(selected = access == a, onClick = { access = a }, label = { Text(a.labelAr) }) }
                 }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = title.isNotBlank(),
-                onClick = { onSave(title, subject, unit, teacher, grade, track, mins.toIntOrNull() ?: 30, url, summary, access) },
+                onClick = { onSave(title.trim(), subject, unit.trim(), teacher.trim(), grade, track, mins.toIntOrNull() ?: 30, urlTrimmed, summary.trim(), access) },
             ) { Text("نشر") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },

@@ -81,10 +81,16 @@ import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaStatTile
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.ui.text.font.FontWeight
 import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
+import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.QimmaPrimaryDeep
 import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
 
@@ -114,7 +120,7 @@ fun OwnerDashboardScreen(
     onCreateExam: (String, String, Grade, Track, Int, AccessLevel, List<ExamQuestion>) -> Unit,
     onUpdateExam: (String, String, String, Grade, Track, Int, AccessLevel, List<ExamQuestion>) -> Unit,
     onDeleteExam: (String) -> Unit,
-    onCreateCommunity: (String, String, CommunityType, GradeScope, String, String, AccessLevel) -> Unit,
+    onCreateCommunity: (String, String, CommunityType, GradeScope, String, String, AccessLevel, Boolean) -> Unit,
     onDeleteCommunity: (String) -> Unit,
     onCreateAnnouncement: (String, String, AnnouncementCategory, GradeScope, String) -> Unit,
     onDeleteAnnouncement: (String) -> Unit,
@@ -134,19 +140,34 @@ fun OwnerDashboardScreen(
     val tabs = listOf("نظرة عامة", "التحليلات والترند", "مولد الأكواد", "المحتوى", "المسابقات", "المكتبة/Shorts", "الأسئلة والدعم", "المجموعات", "الطلاب")
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+        Surface(
+            color = Color.Transparent,
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.horizontalGradient(listOf(NavyDeep, QimmaPrimaryDeep))),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("owner_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع", tint = Color.White)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("لوحة تحكم المالك", style = MaterialTheme.typography.titleLarge)
-                    Text("تحكم كامل في منصة القمة والاشتراكات", style = MaterialTheme.typography.labelSmall, color = QimmaGold)
+                    Text(
+                        "استوديو المالك",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                    )
+                    Text(
+                        "مركز القيادة الكامل لمنصة القمة",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = QimmaElectric,
+                    )
                 }
                 AlQimmaBadge(text = "OWNER", containerColor = QimmaGold, contentColor = NavyDeep)
             }
@@ -161,7 +182,7 @@ fun OwnerDashboardScreen(
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
-                    text = { Text(title, maxLines = 1) },
+                    text = { Text(title, maxLines = 1, fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Normal) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("owner_tab_$idx"),
@@ -180,6 +201,9 @@ fun OwnerDashboardScreen(
                 isBusy = isBusy,
                 onSeedCurriculum = onSeedCurriculum,
                 onOpenCodeGenerator = { selectedTab = 2 },
+                onOpenContent = { selectedTab = 3 },
+                onOpenLibraryShorts = { selectedTab = 5 },
+                onOpenCommunities = { selectedTab = 7 },
                 onCreateAnnouncement = onCreateAnnouncement,
                 onDeleteAnnouncement = onDeleteAnnouncement,
             )
@@ -260,6 +284,9 @@ private fun OwnerOverviewTab(
     isBusy: Boolean,
     onSeedCurriculum: () -> Unit,
     onOpenCodeGenerator: () -> Unit,
+    onOpenContent: () -> Unit,
+    onOpenLibraryShorts: () -> Unit,
+    onOpenCommunities: () -> Unit,
     onCreateAnnouncement: (String, String, AnnouncementCategory, GradeScope, String) -> Unit,
     onDeleteAnnouncement: (String) -> Unit,
 ) {
@@ -274,7 +301,7 @@ private fun OwnerOverviewTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 7.5f)
-                    .clip(RoundedCornerShape(20.dp)),
+                    .clip(RoundedCornerShape(22.dp)),
             ) {
                 AlQimmaDrawableImage(
                     resId = R.drawable.img_library_banner_1798324065537,
@@ -284,7 +311,7 @@ private fun OwnerOverviewTab(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.horizontalGradient(listOf(NavyDeep.copy(0.25f), NavyDeep.copy(0.88f)))),
+                        .background(Brush.horizontalGradient(listOf(NavyDeep.copy(0.32f), NavyDeep.copy(0.90f)))),
                 )
                 Column(
                     modifier = Modifier
@@ -292,11 +319,16 @@ private fun OwnerOverviewTab(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text("إحصائيات المنصة الحية", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                    Text(
+                        "إحصائيات المنصة الحية",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                    )
                     Text(
                         "إدارة مركزية متصلة لحظياً بـ Cloud Firestore",
                         style = MaterialTheme.typography.bodySmall,
-                        color = QimmaGold,
+                        color = QimmaElectric,
                     )
                 }
             }
@@ -305,25 +337,25 @@ private fun OwnerOverviewTab(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AlQimmaStatTile("الطلاب المسجلون", "${users.size}", Icons.Rounded.People, QimmaElectric, Modifier.weight(1f))
-                AlQimmaStatTile("أكواد متاحة", "${codes.count { it.statusEnum == CodeStatus.ACTIVE }}", Icons.Rounded.Key, StatusSuccessDark, Modifier.weight(1f))
+                AlQimmaStatTile("أكواد متاحة", "${codes.count { it.statusEnum == CodeStatus.ACTIVE }}", Icons.Rounded.Key, AccentEmerald, Modifier.weight(1f))
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AlQimmaStatTile("أكواد مستخدمة", "${codes.count { it.statusEnum == CodeStatus.USED }}", Icons.Rounded.Key, QimmaGold, Modifier.weight(1f))
+                AlQimmaStatTile("أكواد مستخدمة", "${codes.count { it.statusEnum == CodeStatus.USED }}", Icons.Rounded.Key, AccentViolet, Modifier.weight(1f))
                 AlQimmaStatTile("الدروس", "${lessons.size}", Icons.AutoMirrored.Rounded.MenuBook, AccentCyan, Modifier.weight(1f))
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AlQimmaStatTile("الامتحانات", "${exams.size}", Icons.Rounded.Quiz, QimmaElectric, Modifier.weight(1f))
+                AlQimmaStatTile("الامتحانات", "${exams.size}", Icons.Rounded.Quiz, QimmaPrimary, Modifier.weight(1f))
                 AlQimmaStatTile("المجموعات والقنوات", "${communities.size}", Icons.Rounded.Groups, QimmaGold, Modifier.weight(1f))
             }
         }
 
         item {
-            AlQimmaCard(borderColor = QimmaGold.copy(0.45f)) {
-                Text("إجراءات المالك السريعة", style = MaterialTheme.typography.titleMedium)
+            AlQimmaCard(borderColor = QimmaElectric.copy(0.35f)) {
+                Text("إجراءات المالك السريعة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 AlQimmaGradientButton(
                     text = "فتح مولد أكواد الاشتراكات",
@@ -333,6 +365,36 @@ private fun OwnerOverviewTab(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    AlQimmaGradientButton(
+                        text = "الدروس والامتحانات",
+                        icon = Icons.AutoMirrored.Rounded.MenuBook,
+                        onClick = onOpenContent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlQimmaGradientButton(
+                        text = "الريلز والمكتبة",
+                        icon = Icons.Rounded.VideoLibrary,
+                        onClick = onOpenLibraryShorts,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    AlQimmaGradientButton(
+                        text = "القنوات والمجموعات",
+                        icon = Icons.Rounded.Groups,
+                        onClick = onOpenCommunities,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlQimmaGradientButton(
+                        text = "نشر إعلان",
+                        icon = Icons.Rounded.Campaign,
+                        onClick = { showAddAnn = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 AlQimmaGradientButton(
                     text = if (isBusy) "جاري تجهيز المحتوى..." else "تجهيز المنهج المصري الأساسي (بنقرة واحدة)",
                     icon = Icons.Rounded.AutoAwesome,
@@ -341,13 +403,6 @@ private fun OwnerOverviewTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("seed_curriculum_button"),
-                )
-                Spacer(Modifier.height(8.dp))
-                AlQimmaGradientButton(
-                    text = "نشر إعلان أو بث مباشر جديد",
-                    icon = Icons.Rounded.Campaign,
-                    onClick = { showAddAnn = true },
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
