@@ -373,9 +373,9 @@ fun OwnerUsersTab(
     }
 
     editingUser?.let { u ->
-        var tier by remember { mutableStateOf(u.planEnum) }
-        var role by remember { mutableStateOf(u.roleEnum) }
-        var status by remember { mutableStateOf(u.accountStatus) }
+        var tier by remember(u.userId) { mutableStateOf(u.planEnum) }
+        var role by remember(u.userId) { mutableStateOf(u.roleEnum) }
+        var status by remember(u.userId) { mutableStateOf(u.accountStatus) }
 
         AlertDialog(
             onDismissRequest = { editingUser = null },

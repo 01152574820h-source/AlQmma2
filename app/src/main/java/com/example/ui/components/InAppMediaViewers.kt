@@ -392,9 +392,11 @@ fun InAppYouTubeWebView(
                     onWebViewReady?.invoke(null)
                     onFullscreenCustomView?.invoke(null, null)
                     runCatching {
-                        webViewRef?.stopLoading()
-                        webViewRef?.onPause()
-                        webViewRef?.destroy()
+                        val wv = webViewRef
+                        wv?.stopLoading()
+                        wv?.onPause()
+                        (wv?.parent as? ViewGroup)?.removeView(wv)
+                        wv?.destroy()
                     }
                     webViewRef = null
                 }
@@ -728,9 +730,11 @@ fun InAppTikTokWebView(
                 onDispose {
                     onFullscreenCustomView?.invoke(null, null)
                     runCatching {
-                        webViewRef?.stopLoading()
-                        webViewRef?.onPause()
-                        webViewRef?.destroy()
+                        val wv = webViewRef
+                        wv?.stopLoading()
+                        wv?.onPause()
+                        (wv?.parent as? ViewGroup)?.removeView(wv)
+                        wv?.destroy()
                     }
                     webViewRef = null
                 }
@@ -2090,9 +2094,10 @@ fun InAppPdfViewerScreen(
             }
         }
 
-        if (cachedPdfFile != null) {
+        val activePdfFile = cachedPdfFile
+        if (activePdfFile != null) {
             NativePdfPagesViewer(
-                pdfFile = cachedPdfFile!!,
+                pdfFile = activePdfFile,
                 zoomScale = pdfZoom,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
