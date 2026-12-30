@@ -261,7 +261,7 @@ private fun AlQimmaAppRoot(
             return
         }
         val missingFirebaseConfig = remember(context) {
-            context.resources.getIdentifier("google_app_id", "string", context.packageName) == 0
+            runCatching { context.getString(R.string.google_app_id).isBlank() }.getOrDefault(true)
         }
         StartupRecoveryScreen(
             errorMessage = AlQimmaApplication.getStartupError(context)
@@ -459,11 +459,11 @@ private fun StartupRecoveryScreen(
                                 color = accentTextColor(),
                             )
                             Text(
-                                text = "1. افتح مستودع AlQmma ← Settings ← Secrets and variables ← Actions",
+                                text = "1. افتح مستودع AlQmma2 ← Settings ← Secrets and variables ← Actions",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                text = "2. أنشئ سر باسم GOOGLE_SERVICES_JSON وضع فيه محتوى ملف app/google-services.json",
+                                text = "2. أنشئ سرًا باسم GOOGLE_SERVICES_JSON (أو GOOGLE_SERVICES_JSON_BASE64) وضع فيه محتوى ملف app/google-services.json",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(

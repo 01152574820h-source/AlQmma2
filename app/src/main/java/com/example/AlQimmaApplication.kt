@@ -39,11 +39,13 @@ class AlQimmaApplication : Application() {
         private const val KEY_LAST_CRASH = "last_crash_report"
         private const val KEY_STARTUP_ERROR = "startup_error"
 
+        @android.annotation.SuppressLint("ApplySharedPref")
         fun saveCrashReport(context: Context, threadName: String, throwable: Throwable) {
             val sw = StringWriter()
             throwable.printStackTrace(PrintWriter(sw))
             val report = "[$threadName] ${throwable.javaClass.simpleName}: ${throwable.message}\n" +
                 sw.toString().lineSequence().take(18).joinToString("\n")
+            // Synchronous commit required because the process is terminating on an uncaught exception.
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_LAST_CRASH, report)
@@ -63,7 +65,7 @@ class AlQimmaApplication : Application() {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_STARTUP_ERROR, "${throwable.javaClass.simpleName}: ${throwable.message}")
-                .commit()
+                .apply()
         }
 
         fun getStartupError(context: Context): String? =

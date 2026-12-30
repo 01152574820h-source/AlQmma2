@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
@@ -28,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -492,14 +495,19 @@ private fun AddExamDialog(
     var opt1 by remember { mutableStateOf("") }
     var opt2 by remember { mutableStateOf("") }
     var opt3 by remember { mutableStateOf("") }
-    var correctIdx by remember { mutableStateOf(0) }
+    var correctIdx by remember { mutableIntStateOf(0) }
     var explanation by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("إنشاء امتحان سريع") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان الامتحان") }, modifier = Modifier.fillMaxWidth())
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(EGYPTIAN_SUBJECTS.take(6)) { s -> FilterChip(selected = subject == s, onClick = { subject = s }, label = { Text(s) }) }

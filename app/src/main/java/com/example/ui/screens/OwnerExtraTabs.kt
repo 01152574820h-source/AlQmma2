@@ -277,7 +277,7 @@ fun OwnerLibraryAndShortsTab(
     val context = androidx.compose.ui.platform.LocalContext.current
     var showAddLib by remember { mutableStateOf(false) }
     var showAddShort by remember { mutableStateOf(false) }
-    var submissionRefresh by remember { mutableStateOf(0) }
+    var submissionRefresh by remember { mutableIntStateOf(0) }
     var rejectingId by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
 

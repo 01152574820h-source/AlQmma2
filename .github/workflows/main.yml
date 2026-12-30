@@ -134,13 +134,41 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Verify Gradle Wrapper and google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
+          set -euo pipefail
           test -f gradlew || { echo "::error::gradlew missing"; exit 1; }
           chmod +x gradlew
-          test -f app/google-services.json || { echo "::error::app/google-services.json missing"; exit 1; }
-          python3 -c '
+
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+              echo "Restoring app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > app/google-services.json
+              chmod 600 app/google-services.json
+              echo "GOOGLE_SERVICES_RESTORED=true" >> "$GITHUB_ENV"
+            elif [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+              echo "Restoring app/google-services.json from GOOGLE_SERVICES_JSON secret."
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              chmod 600 app/google-services.json
+              echo "GOOGLE_SERVICES_RESTORED=true" >> "$GITHUB_ENV"
+            else
+              echo "::error::app/google-services.json is missing from the repository and neither GOOGLE_SERVICES_JSON nor GOOGLE_SERVICES_JSON_BASE64 secret is configured. Add one in GitHub Settings -> Secrets and variables -> Actions, then re-run this workflow."
+              exit 1
+            fi
+          else
+            echo "Using app/google-services.json from repository checkout."
+          fi
+
+          python3 - <<'PY'
           import json, sys
-          data = json.load(open("app/google-services.json"))
+          try:
+              with open("app/google-services.json", "r", encoding="utf-8") as f:
+                  data = json.load(f)
+          except Exception as exc:
+              print(f"::error::app/google-services.json is not valid JSON: {exc}", file=sys.stderr)
+              sys.exit(1)
           pid = data.get("project_info", {}).get("project_id", "")
           pkgs = [c.get("client_info", {}).get("android_client_info", {}).get("package_name", "") for c in data.get("client", [])]
           has_web_oauth = any(oc.get("client_type") == 3 for c in data.get("client", []) for oc in c.get("oauth_client", []))
@@ -148,14 +176,22 @@ jobs:
           print("Registered packages:", pkgs)
           print("Has Web OAuth client (client_type=3):", has_web_oauth)
           if pid != "gen-lang-client-0689613153" or "com.aistudio.alqimma.qzmpkr" not in pkgs or not has_web_oauth:
-              print("::error::google-services.json mismatch detected", file=sys.stderr)
+              print("::error::google-services.json mismatch detected (expected project gen-lang-client-0689613153, package com.aistudio.alqimma.qzmpkr, and client_type=3 Web OAuth client).", file=sys.stderr)
               sys.exit(1)
-          '
+          PY
 
       - name: Restore and verify debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
           if [ ! -f debug.keystore ]; then
-            if [ -s debug.keystore.base64 ]; then
+            if [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+              echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore
+              chmod 600 debug.keystore
+              echo "DEBUG_KS_RESTORED=true" >> "$GITHUB_ENV"
+            elif [ -s debug.keystore.base64 ]; then
               tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
             else
               echo "::warning::debug.keystore.base64 not found; generating ephemeral debug keystore (SHA-1 will differ from Firebase Console!)"
@@ -183,7 +219,7 @@ jobs:
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK" || { echo "::error::Debug APK not found at $APK"; exit 1; }
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
           if [ -n "$APKSIGNER" ]; then
             "$APKSIGNER" verify --print-certs "$APK" | grep -E "certificate (SHA-1|SHA-256|DN)" || true
           else
@@ -247,3 +283,13 @@ jobs:
           name: alqimma-release-apk
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14
+
+      - name: Clean up temporary secret files
+        if: always()
+        run: |
+          if [ "${GOOGLE_SERVICES_RESTORED:-false}" = "true" ]; then
+            rm -f app/google-services.json
+          fi
+          if [ "${DEBUG_KS_RESTORED:-false}" = "true" ]; then
+            rm -f debug.keystore
+          fi
