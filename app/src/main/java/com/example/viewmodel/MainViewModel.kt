@@ -8,6 +8,7 @@ import com.example.data.AccessLevel
 import com.example.data.AlQimmaRepository
 import com.example.data.Announcement
 import com.example.data.AnnouncementCategory
+import com.example.data.AuditLogEntry
 import com.example.data.CodeStatus
 import com.example.data.Community
 import com.example.data.CommunityMessage
@@ -25,6 +26,7 @@ import com.example.data.Lesson
 import com.example.data.LibraryItem
 import com.example.data.OWNER_EMAIL
 import com.example.data.PlanTier
+import com.example.data.ShortReportDoc
 import com.example.data.StudyPlanSuggestion
 import com.example.data.StudyShort
 import com.example.data.StudyTask
@@ -157,6 +159,21 @@ class MainViewModel(
         isAdminState.flatMapLatest { admin ->
             if (!admin) flowOf(emptyList()) else repository.observeAllSupportTickets(uid)
         }.toUiState("تعذر تحميل تذاكر الدعم")
+
+    val allShortsForAdminState: StateFlow<UiState<List<StudyShort>>> =
+        isAdminState.flatMapLatest { admin ->
+            if (!admin) flowOf(emptyList()) else repository.observeShorts(uid, includeHidden = true)
+        }.toUiState("تعذر تحميل قائمة المقاطع للإدارة")
+
+    val shortReportsState: StateFlow<UiState<List<ShortReportDoc>>> =
+        isAdminState.flatMapLatest { admin ->
+            if (!admin) flowOf(emptyList()) else repository.observeShortReports(uid)
+        }.toUiState("تعذر تحميل بلاغات المقاطع")
+
+    val auditLogsState: StateFlow<UiState<List<AuditLogEntry>>> =
+        isAdminState.flatMapLatest { admin ->
+            if (!admin) flowOf(emptyList()) else repository.observeAuditLogs(uid)
+        }.toUiState("تعذر تحميل سجل التدقيق")
 
     val activeMessagesState: StateFlow<UiState<List<CommunityMessage>>> =
         _selectedCommunityId.flatMapLatest { id ->
@@ -498,6 +515,26 @@ class MainViewModel(
 
     fun deleteShort(id: String) {
         runMutation("تم حذف المقطع") { repository.deleteShort(id) }
+    }
+
+    fun setShortVisibility(id: String, visibility: String) {
+        val msg = when (visibility.uppercase()) {
+            "HIDDEN" -> "تم إخفاء المقطع عن الطلاب"
+            "DRAFT" -> "تم تحويل المقطع إلى مسودة"
+            else -> "تم نشر المقطع للطلاب ✓"
+        }
+        runMutation(msg) { repository.updateShortVisibility(id, visibility) }
+    }
+
+    fun submitShortReport(shortId: String, shortTitle: String, reporterName: String, reason: String) {
+        runMutation("تم إرسال البلاغ للإدارة للمراجعة ✓") {
+            repository.submitShortReport(shortId, shortTitle, reporterName, reason)
+        }
+    }
+
+    fun resolveShortReport(reportId: String, shortId: String, hideShortToo: Boolean) {
+        val msg = if (hideShortToo) "تم إخفاء المقطع وحل البلاغ ✓" else "تم إغلاق البلاغ والإبقاء على المقطع ✓"
+        runMutation(msg) { repository.resolveShortReport(reportId, shortId, hideShortToo) }
     }
 
     fun createLibraryItem(

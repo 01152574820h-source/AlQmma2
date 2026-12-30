@@ -700,6 +700,9 @@ private fun AuthenticatedShell(
     val allUsersState by vm.allUsersState.collectAsStateWithLifecycle()
     val libraryState by vm.libraryState.collectAsStateWithLifecycle()
     val shortsState by vm.shortsState.collectAsStateWithLifecycle()
+    val allShortsForAdminState by vm.allShortsForAdminState.collectAsStateWithLifecycle()
+    val shortReportsState by vm.shortReportsState.collectAsStateWithLifecycle()
+    val auditLogsState by vm.auditLogsState.collectAsStateWithLifecycle()
     val competitionsState by vm.competitionsState.collectAsStateWithLifecycle()
     val rankingsState by vm.activeRankingsState.collectAsStateWithLifecycle()
     val myQuestionsState by vm.myTeacherQuestionsState.collectAsStateWithLifecycle()
@@ -815,7 +818,7 @@ private fun AuthenticatedShell(
                         announcementsState = announcementsState,
                         competitionsState = competitionsState,
                         libraryState = libraryState,
-                        shortsState = shortsState,
+                        shortsState = allShortsForAdminState,
                         teacherQuestionsState = allQuestionsState,
                         supportTicketsState = allTicketsState,
                         lastGeneratedCodes = lastGeneratedCodes,
@@ -845,6 +848,10 @@ private fun AuthenticatedShell(
                         onReplyTicket = vm::replySupportTicket,
                         onUpdateUser = vm::adminUpdateUser,
                         onNotify = { m -> scope.launch { snackbarHostState.showSnackbar(m) } },
+                        shortReportsState = shortReportsState,
+                        auditLogsState = auditLogsState,
+                        onSetShortVisibility = vm::setShortVisibility,
+                        onResolveShortReport = vm::resolveShortReport,
                     )
                 }
             } else if (showCompetitions) {
@@ -879,6 +886,9 @@ private fun AuthenticatedShell(
                             scope.launch {
                                 snackbarHostState.showSnackbar("تمت مشاهدة «${short.title}» داخل التطبيق ✓")
                             }
+                        },
+                        onSubmitShortReport = { shortId, shortTitle, reason ->
+                            vm.submitShortReport(shortId, shortTitle, effectiveAuthorName, reason)
                         },
                         onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                     )
@@ -1067,6 +1077,7 @@ private fun AuthenticatedShell(
                                             announcementsState = announcementsState,
                                             tasksState = tasksState,
                                             attemptsState = attemptsState,
+                                            shorts = (shortsState as? UiState.Success)?.data.orEmpty(),
                                             username = effectiveUsername,
                                             isVerified = effectiveVerified,
                                             system = localMeta.system,
@@ -1219,11 +1230,19 @@ private fun AuthenticatedShell(
                                             authorUsername = effectiveUsername,
                                             authorVerified = effectiveVerified,
                                             hasPro = profile?.hasProAccess == true && !(isAdmin && previewAsStudent),
+                                            lessons = (lessonsState as? UiState.Success)?.data.orEmpty(),
+                                            onOpenLesson = { lesson ->
+                                                activeLesson = lesson
+                                                selectedTab = TAB_VIDEOS
+                                            },
                                             onOpenPlans = { showPlansSheet = true },
                                             onShortWatchedReward = { short ->
                                                 scope.launch {
                                                     snackbarHostState.showSnackbar("تمت مشاهدة «${short.title}» داخل التطبيق ✓")
                                                 }
+                                            },
+                                            onSubmitShortReport = { shortId, shortTitle, reason ->
+                                                vm.submitShortReport(shortId, shortTitle, effectiveAuthorName, reason)
                                             },
                                             onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                                             bottomInsetPadding = if (!useRail) 90 else 12,

@@ -695,4 +695,37 @@ class AlQimmaEnginesTest {
         assertNotNull(urlAuto)
         assertFalse(urlAuto!!.contains("vq="))
     }
+
+    @Test
+    fun shortsInterleaving_andModerationReports_workAccurately() {
+        val shorts = listOf(
+            StudyShort(id = "yt1", title = "YT 1", youtubeUrl = "https://www.youtube.com/shorts/dQw4w9WgXcQ"),
+            StudyShort(id = "yt2", title = "YT 2", youtubeUrl = "https://youtu.be/abc12345678"),
+            StudyShort(id = "tt1", title = "TT 1", youtubeUrl = "https://www.tiktok.com/@teacher/video/1234567890123456789"),
+            StudyShort(id = "tt2", title = "TT 2", youtubeUrl = "https://vm.tiktok.com/ZMabcdefg/"),
+        )
+        val mixed = com.example.data.CreatorShortsStore.interleaveBySource(shorts)
+        assertEquals(listOf("yt1", "tt1", "yt2", "tt2"), mixed.map { it.id })
+
+        val ctx = appContext()
+        val badReport = com.example.data.CreatorShortsStore.submitReport(ctx, "yt1", "YT 1", "ali", "لا")
+        assertTrue(badReport.isFailure)
+
+        val goodReport = com.example.data.CreatorShortsStore.submitReport(
+            ctx,
+            "tt1",
+            "TT 1",
+            "ali",
+            "الرابط لا يعمل",
+        )
+        assertTrue(goodReport.isSuccess)
+        val repId = goodReport.getOrThrow().id
+        assertTrue(com.example.data.CreatorShortsStore.pendingReportsCount(ctx) >= 1)
+
+        assertTrue(com.example.data.CreatorShortsStore.resolveReport(ctx, repId, hideShortToo = true))
+        assertTrue("tt1" in com.example.data.CreatorShortsStore.getHiddenShortIds(ctx))
+
+        com.example.data.CreatorShortsStore.setShortHidden(ctx, "tt1", false)
+        assertFalse("tt1" in com.example.data.CreatorShortsStore.getHiddenShortIds(ctx))
+    }
 }

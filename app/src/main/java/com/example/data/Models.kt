@@ -517,4 +517,34 @@ data class StudyPlanSuggestion(
     val priority: TaskPriority,
 )
 
+@Keep
+@IgnoreExtraProperties
+data class ShortReportDoc(
+    @DocumentId val id: String = "",
+    val shortId: String = "",
+    val shortTitle: String = "",
+    val reporterUid: String = "",
+    val reporterName: String = "",
+    val reason: String = "",
+    val status: String = "OPEN",
+    val resolvedByUid: String = "",
+    val resolutionAction: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+    val isOpen: Boolean get() = status == "OPEN"
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AuditLogEntry(
+    @DocumentId val id: String = "",
+    val actorUid: String = "",
+    val action: String = "",
+    val entityType: String = "",
+    val entityId: String = "",
+    val summary: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+)
+
 const val OWNER_EMAIL = "01152574820h@gmail.com"

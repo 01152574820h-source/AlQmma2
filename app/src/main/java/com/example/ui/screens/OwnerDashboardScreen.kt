@@ -134,6 +134,10 @@ fun OwnerDashboardScreen(
     onReplyTicket: (String, String, Boolean) -> Unit,
     onUpdateUser: (String, PlanTier, UserRole, String) -> Unit,
     onNotify: (String) -> Unit,
+    shortReportsState: UiState<List<com.example.data.ShortReportDoc>> = UiState.Success(emptyList()),
+    auditLogsState: UiState<List<com.example.data.AuditLogEntry>> = UiState.Success(emptyList()),
+    onSetShortVisibility: ((String, String) -> Unit)? = null,
+    onResolveShortReport: ((reportId: String, shortId: String, hideShortToo: Boolean) -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -250,6 +254,10 @@ fun OwnerDashboardScreen(
                 onDeleteLibrary = onDeleteLibrary,
                 onCreateShort = onCreateShort,
                 onDeleteShort = onDeleteShort,
+                shortReportsState = shortReportsState,
+                auditLogsState = auditLogsState,
+                onSetShortVisibility = onSetShortVisibility,
+                onResolveShortReport = onResolveShortReport,
             )
 
             6 -> OwnerSupportTab(

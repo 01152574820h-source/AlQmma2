@@ -237,7 +237,7 @@
         "keyTakeaway": { "type": "string" },
         "youtubeUrl": { "type": "string" },
         "likesCount": { "type": "integer" },
-        "visibility": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "visibility": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "HIDDEN"] },
         "createdByUid": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -319,6 +319,38 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "studentName", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "ShortReport": {
+      "title": "ShortReport",
+      "description": "Student moderation report on a StudyShort clip reviewed by owner/admins.",
+      "type": "object",
+      "properties": {
+        "shortId": { "type": "string" },
+        "shortTitle": { "type": "string" },
+        "reporterUid": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+        "resolvedByUid": { "type": "string" },
+        "resolutionAction": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shortId", "shortTitle", "reporterUid", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only admin moderation and management audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "entityType", "createdAt"]
     }
   },
   "firestore": {
@@ -389,6 +421,14 @@
     "/support_tickets/{ticketId}": {
       "schema": { "$ref": "SupportTicket" },
       "description": "Technical and subscription support tickets."
+    },
+    "/short_reports/{reportId}": {
+      "schema": { "$ref": "ShortReport" },
+      "description": "Moderation reports submitted against ALQIMMA SHORTS."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Immutable append-only admin audit log entries."
     }
   }
 }

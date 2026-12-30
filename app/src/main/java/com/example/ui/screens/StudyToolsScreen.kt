@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -44,6 +49,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -57,6 +63,7 @@ import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -96,6 +103,7 @@ import com.example.data.CreatorShortsStore
 import com.example.data.CurriculumFilter
 import com.example.data.EducationSystem
 import com.example.data.Grade
+import com.example.data.Lesson
 import com.example.data.LibraryItem
 import com.example.data.LocalSocialStore
 import com.example.data.MediaUrlHelper
@@ -146,6 +154,7 @@ fun StudyToolsScreen(
     onOpenPlans: () -> Unit = onOpenRedeemCode,
     accountKey: String = profile?.userId?.ifBlank { authorUsername } ?: authorUsername,
     onShortWatchedReward: (StudyShort) -> Unit = {},
+    onSubmitShortReport: ((shortId: String, shortTitle: String, reason: String) -> Unit)? = null,
     onNotify: (String) -> Unit = {},
 ) {
     var activeNote by remember { mutableStateOf<LibraryItem?>(null) }
@@ -232,6 +241,7 @@ fun StudyToolsScreen(
                 hasPro = hasPro,
                 onOpenPlans = onOpenPlans,
                 onShortWatchedReward = onShortWatchedReward,
+                onSubmitShortReport = onSubmitShortReport,
                 onNotify = onNotify,
             )
             2 -> PomodoroTimerTab()
@@ -486,20 +496,39 @@ fun ShortsFeedContent(
     authorUsername: String = "student",
     authorVerified: Boolean = false,
     hasPro: Boolean = false,
+    lessons: List<Lesson> = emptyList(),
+    onOpenLesson: ((Lesson) -> Unit)? = null,
     onOpenPlans: () -> Unit = {},
     onShortWatchedReward: (StudyShort) -> Unit = {},
+    onSubmitShortReport: ((shortId: String, shortTitle: String, reason: String) -> Unit)? = null,
     onNotify: (String) -> Unit = {},
     bottomInsetPadding: Int = 0,
 ) {
     val context = LocalContext.current
     var activeCommentShort by remember { mutableStateOf<StudyShort?>(null) }
+    var reportingShort by remember { mutableStateOf<StudyShort?>(null) }
     var showCreatorSheet by remember { mutableStateOf(false) }
-    var activeFilter by remember { mutableIntStateOf(0) } // 0=الكل, 1=صفي, 2=VIP, 3=المحفوظة
+    // 0=لك, 1=الكل, 2=المواد, 3=المدرسون, 4=YouTube, 5=TikTok, 6=المحفوظات, 7=VIP
+    var activeFilter by remember { mutableIntStateOf(0) }
+    var selectedSubject by remember { mutableStateOf<String?>(null) }
+    var selectedTeacher by remember { mutableStateOf<String?>(null) }
+    var isMuted by remember { mutableStateOf(false) }
+    var isPaused by remember { mutableStateOf(false) }
+    var activeWebView by remember { mutableStateOf<android.webkit.WebView?>(null) }
     var creatorRefresh by remember { mutableIntStateOf(0) }
     val commentCounts = remember { mutableStateMapOf<String, Int>() }
     val likedState = remember { mutableStateMapOf<String, Boolean>() }
     val bookmarkedState = remember { mutableStateMapOf<String, Boolean>() }
     val watchedState = remember { mutableStateMapOf<String, Boolean>() }
+
+    LaunchedEffect(isMuted, activeWebView) {
+        runCatching {
+            activeWebView?.evaluateJavascript(
+                "if (typeof qimmaSetMute === 'function') qimmaSetMute($isMuted);",
+                null,
+            )
+        }
+    }
 
     when (shortsState) {
         is UiState.Loading -> AlQimmaLoadingBox("جاري تجهيز ريلز القمة...")
@@ -509,9 +538,11 @@ fun ShortsFeedContent(
                 CreatorShortsStore.listPublishedCreatorShorts(context)
             }
             val vipIds = remember(creatorRefresh) { CreatorShortsStore.getVipReelIds(context) }
-            val mergedAll = remember(shortsState.data, creatorApproved) {
+            val hiddenIds = remember(creatorRefresh) { CreatorShortsStore.getHiddenShortIds(context) }
+            val mergedAll = remember(shortsState.data, creatorApproved, hiddenIds) {
                 val existingIds = shortsState.data.map { it.id }.toSet()
-                creatorApproved.filterNot { it.id in existingIds } + shortsState.data
+                (creatorApproved.filterNot { it.id in existingIds } + shortsState.data)
+                    .filter { it.visibility == "PUBLISHED" && it.id !in hiddenIds }
             }
 
             fun isReelVip(short: StudyShort, globalIdx: Int): Boolean =
@@ -520,17 +551,38 @@ fun ShortsFeedContent(
             val savedIds = remember(accountKey, bookmarkedState.size) {
                 WatchAndDownloadStore.getBookmarkedShortIds(context, accountKey)
             }
+            val availableSubjects = remember(mergedAll) {
+                mergedAll.map { it.subject.ifBlank { "عام" } }.distinct().sorted()
+            }
+            val availableTeachers = remember(mergedAll) {
+                mergedAll.map { it.teacherName.ifBlank { "معلم القمة" } }.distinct().sorted()
+            }
 
-            val shorts = remember(mergedAll, userGrade, activeFilter, savedIds, vipIds) {
-                when (activeFilter) {
-                    1 -> {
-                        if (userGrade == null) mergedAll
+            val shorts = remember(mergedAll, userGrade, activeFilter, selectedSubject, selectedTeacher, savedIds, vipIds, bookmarkedState.size) {
+                val base = when (activeFilter) {
+                    0 -> { // لك: personalized to student grade + interleaved YT/TikTok
+                        val scoped = if (userGrade == null) mergedAll
                         else mergedAll.filter { CurriculumFilter.matchesGradeScope(it.grade, userGrade) }.ifEmpty { mergedAll }
+                        CreatorShortsStore.interleaveBySource(scoped)
                     }
-                    2 -> mergedAll.filterIndexed { idx, s -> isReelVip(s, idx) }
-                    3 -> mergedAll.filter { it.id in savedIds || bookmarkedState[it.id] == true }
-                    else -> mergedAll
+                    1 -> CreatorShortsStore.interleaveBySource(mergedAll) // الكل (interleaved YT/TikTok)
+                    2 -> { // المواد
+                        val chosen = selectedSubject
+                        val filtered = if (chosen.isNullOrBlank()) mergedAll else mergedAll.filter { it.subject.ifBlank { "عام" } == chosen }
+                        CreatorShortsStore.interleaveBySource(filtered)
+                    }
+                    3 -> { // المدرسون
+                        val chosen = selectedTeacher
+                        val filtered = if (chosen.isNullOrBlank()) mergedAll else mergedAll.filter { it.teacherName.ifBlank { "معلم القمة" } == chosen }
+                        CreatorShortsStore.interleaveBySource(filtered)
+                    }
+                    4 -> mergedAll.filter { MediaUrlHelper.detectReelSource(it.youtubeUrl) == ReelSourceType.YOUTUBE }
+                    5 -> mergedAll.filter { MediaUrlHelper.detectReelSource(it.youtubeUrl) == ReelSourceType.TIKTOK }
+                    6 -> mergedAll.filter { it.id in savedIds || bookmarkedState[it.id] == true }
+                    7 -> mergedAll.filterIndexed { idx, s -> isReelVip(s, idx) }
+                    else -> CreatorShortsStore.interleaveBySource(mergedAll)
                 }
+                base
             }
 
             val filterBar: @Composable () -> Unit = {
@@ -541,19 +593,25 @@ fun ShortsFeedContent(
                 ) {
                     items(
                         listOf(
-                            0 to "الكل",
-                            1 to "صفي",
-                            2 to "VIP",
-                            3 to "المحفوظة",
+                            0 to "لك",
+                            1 to "الكل",
+                            2 to "المواد",
+                            3 to "المدرسون",
+                            4 to "YouTube",
+                            5 to "TikTok",
+                            6 to "المحفوظات",
+                            7 to "VIP",
                         )
                     ) { (idx, label) ->
                         val selected = activeFilter == idx
-                        val isVipChip = idx == 2
+                        val isVipChip = idx == 7
+                        val isTikTokChip = idx == 5
                         Surface(
                             onClick = { activeFilter = idx },
                             shape = RoundedCornerShape(100.dp),
                             color = when {
                                 selected && isVipChip -> QimmaGold
+                                selected && isTikTokChip -> com.example.ui.theme.AccentViolet
                                 selected -> QimmaPrimary
                                 else -> NavyDeep.copy(alpha = 0.72f)
                             },
@@ -561,6 +619,7 @@ fun ShortsFeedContent(
                                 1.dp,
                                 when {
                                     isVipChip -> QimmaGold.copy(alpha = 0.7f)
+                                    isTikTokChip && selected -> com.example.ui.theme.AccentViolet
                                     selected -> QimmaElectric
                                     else -> Color.White.copy(alpha = 0.24f)
                                 },
@@ -570,7 +629,7 @@ fun ShortsFeedContent(
                                 .testTag("reels_filter_$idx"),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
@@ -598,22 +657,82 @@ fun ShortsFeedContent(
                 }
             }
 
+            val subFilterStrip: (@Composable () -> Unit)? = when {
+                activeFilter == 2 && availableSubjects.isNotEmpty() -> {
+                    {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                        ) {
+                            item {
+                                FilterChip(
+                                    selected = selectedSubject == null,
+                                    onClick = { selectedSubject = null },
+                                    label = { Text("كل المواد") },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                            items(availableSubjects) { subj ->
+                                FilterChip(
+                                    selected = selectedSubject == subj,
+                                    onClick = { selectedSubject = if (selectedSubject == subj) null else subj },
+                                    label = { Text(subj) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                activeFilter == 3 && availableTeachers.isNotEmpty() -> {
+                    {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                        ) {
+                            item {
+                                FilterChip(
+                                    selected = selectedTeacher == null,
+                                    onClick = { selectedTeacher = null },
+                                    label = { Text("الكل") },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                            items(availableTeachers) { teacher ->
+                                FilterChip(
+                                    selected = selectedTeacher == teacher,
+                                    onClick = { selectedTeacher = if (selectedTeacher == teacher) null else teacher },
+                                    label = { Text(teacher) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                else -> null
+            }
+
             if (shorts.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(NavyDeep),
                 ) {
-                    Box(modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) {
+                    Column(modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) {
                         filterBar()
+                        subFilterStrip?.invoke()
                     }
                     Box(modifier = Modifier.align(Alignment.Center).padding(24.dp)) {
                         AlQimmaEmptyState(
-                            title = if (activeFilter == 3) "لا توجد ريلز محفوظة بعد" else "لا توجد ريلز في هذا القسم",
-                            message = if (activeFilter == 3) {
-                                "اضغط على أيقونة الحفظ بجانب أي ريل لتجده هنا للمراجعة السريعة."
-                            } else {
-                                "جرّب التبديل إلى «الكل» أو أرسل أول ريل لك من زر +!"
+                            title = when (activeFilter) {
+                                6 -> "لا توجد مقاطع محفوظة بعد"
+                                5 -> "لا توجد مقاطع TikTok مضافة بعد"
+                                4 -> "لا توجد مقاطع YouTube Shorts مضافة بعد"
+                                else -> "لا توجد مقاطع في هذا القسم"
+                            },
+                            message = when (activeFilter) {
+                                6 -> "اضغط على أيقونة الحفظ بجانب أي مقطع لتجده هنا للمراجعة السريعة."
+                                5 -> "يمكن لإدارة المنصة إضافة روابط TikTok معتمدة من لوحة التحكم لتظهر هنا مدمجة مع YouTube."
+                                else -> "جرّب التبديل إلى «الكل» أو أرسل أول مقطع تعليمي لك من زر +!"
                             },
                             icon = Icons.Rounded.VideoLibrary,
                         )
@@ -624,7 +743,7 @@ fun ShortsFeedContent(
 
             var dataSaverEnabled by remember { mutableStateOf(OfflineMediaManager.isDataSaverEnabled(context)) }
             val endlessCount = remember(shorts.size) { if (shorts.size <= 1) shorts.size else Int.MAX_VALUE }
-            val startIndex = remember(shorts.size, activeFilter) {
+            val startIndex = remember(shorts.size, activeFilter, selectedSubject, selectedTeacher) {
                 if (shorts.size <= 1) 0 else (Int.MAX_VALUE / 2) - ((Int.MAX_VALUE / 2) % shorts.size)
             }
             val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { endlessCount })
@@ -632,6 +751,7 @@ fun ShortsFeedContent(
             val currentShort = shorts[currentShortIndex]
 
             LaunchedEffect(currentShort.id, accountKey) {
+                isPaused = false
                 delay(4000L)
                 val newlyWatched = WatchAndDownloadStore.markShortWatched(context, currentShort.id, accountKey)
                 watchedState[currentShort.id] = true
@@ -647,6 +767,7 @@ fun ShortsFeedContent(
             ) {
                 VerticalPager(
                     state = pagerState,
+                    beyondViewportPageCount = 0,
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
                     val realIndex = page % shorts.size
@@ -672,6 +793,13 @@ fun ShortsFeedContent(
                         CreatorShortsStore.isVerifiedCreator(context, short.teacherName) ||
                             short.teacherName.contains("القمة")
                     }
+                    val linkedLesson = remember(short.id, short.subject, short.title, lessons) {
+                        if (lessons.isEmpty()) null
+                        else lessons.firstOrNull { l ->
+                            l.subject == short.subject &&
+                                (userGrade == null || CurriculumFilter.matchesGradeScope(l.grade, userGrade))
+                        } ?: lessons.firstOrNull { it.subject == short.subject }
+                    }
 
                     Box(
                         modifier = Modifier
@@ -685,7 +813,7 @@ fun ShortsFeedContent(
                             .clip(RoundedCornerShape(28.dp))
                             .background(NavyDeep),
                     ) {
-                        // Full-bleed vertical cinema stage
+                        // Full-bleed vertical cinema stage — ONLY mounted when settled so only 1 video plays at a time
                         if (isLocked) {
                             Box(
                                 modifier = Modifier
@@ -709,7 +837,7 @@ fun ShortsFeedContent(
                                         }
                                     }
                                     AlQimmaBadge(
-                                        text = "ريل حصري لأعضاء VIP",
+                                        text = "مقطع حصري لأعضاء VIP",
                                         containerColor = QimmaGold.copy(alpha = 0.22f),
                                         contentColor = QimmaGold,
                                         icon = Icons.Rounded.WorkspacePremium,
@@ -722,7 +850,7 @@ fun ShortsFeedContent(
                                         textAlign = TextAlign.Center,
                                     )
                                     Text(
-                                        text = "هذا المقطع من خلاصات القمة الذهبية عالية التركيز. فعّل اشتراك VIP لفتح كل الريلز الحصرية بلا حدود!",
+                                        text = "هذا المقطع من خلاصات القمة الذهبية عالية التركيز. فعّل اشتراك VIP لفتح كل المقاطع الحصرية بلا حدود!",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = Color.White.copy(alpha = 0.8f),
                                         textAlign = TextAlign.Center,
@@ -745,8 +873,12 @@ fun ShortsFeedContent(
                                 subject = short.subject,
                                 autoplay = false,
                                 loop = true,
+                                mute = isMuted,
                                 lowData = dataSaverEnabled,
                                 requireTapToStream = dataSaverEnabled,
+                                onWebViewReady = { wv ->
+                                    if (isSettled) activeWebView = wv
+                                },
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .testTag("short_player_${short.id}"),
@@ -787,10 +919,10 @@ fun ShortsFeedContent(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(220.dp)
+                                .height(250.dp)
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, NavyDeep.copy(alpha = 0.78f), NavyDeep.copy(alpha = 0.96f))
+                                        listOf(Color.Transparent, NavyDeep.copy(alpha = 0.8f), NavyDeep.copy(alpha = 0.96f))
                                     )
                                 ),
                         )
@@ -802,9 +934,9 @@ fun ShortsFeedContent(
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 10.dp, bottom = 24.dp),
+                                .padding(end = 10.dp, bottom = 18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             // Creator Avatar
                             Box(contentAlignment = Alignment.BottomCenter) {
@@ -815,7 +947,7 @@ fun ShortsFeedContent(
                                         2.dp,
                                         if (vipReel) QimmaGold else QimmaElectric,
                                     ),
-                                    modifier = Modifier.size(46.dp),
+                                    modifier = Modifier.size(44.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
@@ -841,7 +973,7 @@ fun ShortsFeedContent(
                                 icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 label = "${short.likesCount + if (isLiked) 1 else 0}",
                                 tint = if (isLiked) com.example.ui.theme.AccentRose else Color.White,
-                                contentDescription = "إعجاب بالريل",
+                                contentDescription = "إعجاب بالمقطع",
                                 tag = "short_like_${short.id}",
                                 onClick = {
                                     val nowLiked = WatchAndDownloadStore.toggleShortLike(context, short.id, accountKey)
@@ -865,16 +997,28 @@ fun ShortsFeedContent(
                                 icon = if (isSaved) Icons.Rounded.BookmarkAdded else Icons.Rounded.BookmarkBorder,
                                 label = if (isSaved) "محفوظ" else "حفظ",
                                 tint = if (isSaved) QimmaElectric else Color.White,
-                                contentDescription = "حفظ الريل للمراجعة",
+                                contentDescription = "حفظ المقطع للمراجعة",
                                 tag = "short_bookmark_${short.id}",
                                 onClick = {
                                     val nowSaved = WatchAndDownloadStore.toggleShortBookmark(context, short.id, accountKey)
                                     bookmarkedState[short.id] = nowSaved
-                                    onNotify(if (nowSaved) "تم حفظ الريل في المحفوظات ✓" else "تمت الإزالة من المحفوظات")
+                                    onNotify(if (nowSaved) "تم حفظ المقطع في المحفوظات ✓" else "تمت الإزالة من المحفوظات")
                                 },
                             )
 
-                            // Neutral Share button (replaces external YouTube button!)
+                            // Mute / Unmute Audio Toggle
+                            if (!isLocked && (sourceType == ReelSourceType.YOUTUBE || sourceType == ReelSourceType.DIRECT_VIDEO)) {
+                                ReelRailAction(
+                                    icon = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                    label = if (isMuted) "صامت" else "صوت",
+                                    tint = if (isMuted) QimmaGold else Color.White,
+                                    contentDescription = if (isMuted) "تشغيل الصوت" else "كتم الصوت",
+                                    tag = "short_mute_${short.id}",
+                                    onClick = { isMuted = !isMuted },
+                                )
+                            }
+
+                            // Share button
                             ReelRailAction(
                                 icon = Icons.Rounded.Share,
                                 label = "مشاركة",
@@ -889,18 +1033,44 @@ fun ShortsFeedContent(
                                             "شاهد فكرة «${short.title}» (${short.subject}) على منصة القمة:\n${short.keyTakeaway}",
                                         )
                                     }
-                                    runCatching { context.startActivity(Intent.createChooser(send, "مشاركة من ريلز القمة")) }
+                                    runCatching { context.startActivity(Intent.createChooser(send, "مشاركة من ALQIMMA SHORTS")) }
                                         .onFailure { onNotify("تعذّر فتح قائمة المشاركة") }
                                 },
                             )
 
-                            // Become a Creator / Submit Reel button
+                            // Open Original Video (safe https only)
+                            if (MediaUrlHelper.isSafeHttpsUrl(short.youtubeUrl)) {
+                                ReelRailAction(
+                                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    label = "الأصلي",
+                                    tint = Color.White,
+                                    contentDescription = "فتح الفيديو الأصلي",
+                                    tag = "short_open_original_${short.id}",
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(short.youtubeUrl.trim())))
+                                        }.onFailure { onNotify("تعذّر فتح الرابط الأصلي") }
+                                    },
+                                )
+                            }
+
+                            // Report Short
+                            ReelRailAction(
+                                icon = Icons.Rounded.Flag,
+                                label = "إبلاغ",
+                                tint = Color.White.copy(alpha = 0.85f),
+                                contentDescription = "الإبلاغ عن المقطع",
+                                tag = "short_report_${short.id}",
+                                onClick = { reportingShort = short },
+                            )
+
+                            // Submit Creator Reel button
                             ReelRailAction(
                                 icon = Icons.Rounded.Add,
                                 label = "ارفع",
                                 tint = Color.White,
                                 containerColor = QimmaPrimary,
-                                contentDescription = "قدّم ريل تعليمي جديد",
+                                contentDescription = "قدّم مقطعاً تعليمياً جديداً",
                                 tag = "reels_creator_submit_button",
                                 onClick = { showCreatorSheet = true },
                             )
@@ -911,8 +1081,8 @@ fun ShortsFeedContent(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 78.dp, bottom = 22.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .padding(start = 16.dp, end = 78.dp, bottom = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -931,8 +1101,8 @@ fun ShortsFeedContent(
                                 }
                                 AlQimmaBadge(
                                     text = when (sourceType) {
-                                        ReelSourceType.TIKTOK -> "تيك توك"
-                                        ReelSourceType.YOUTUBE -> "يوتيوب"
+                                        ReelSourceType.TIKTOK -> "TikTok"
+                                        ReelSourceType.YOUTUBE -> "YouTube"
                                         ReelSourceType.DIRECT_VIDEO -> "مباشر"
                                         ReelSourceType.UNSUPPORTED -> "${short.durationSec} ث"
                                     },
@@ -965,6 +1135,16 @@ fun ShortsFeedContent(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        activeFilter = 3
+                                        selectedTeacher = short.teacherName.ifBlank { "معلم القمة" }
+                                        onNotify("تم عرض مقاطع: ${short.teacherName}")
+                                    }
+                                    .padding(horizontal = 4.dp)
+                                    .testTag("short_teacher_${short.id}"),
                             ) {
                                 Text(
                                     text = short.teacherName,
@@ -998,11 +1178,37 @@ fun ShortsFeedContent(
                                     color = Color.White.copy(alpha = 0.92f),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                                 )
                             }
+                            // Linked "Understand full lesson" button when a real lesson matches!
+                            if (linkedLesson != null && onOpenLesson != null) {
+                                Surface(
+                                    onClick = { onOpenLesson(linkedLesson) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = QimmaGold.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.72f)),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("short_full_lesson_${short.id}"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(17.dp))
+                                        Text(
+                                            text = "افهم الدرس بالكامل",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = QimmaGold,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                    }
+                                }
+                            }
                             Text(
-                                text = "ريلز القمة • اسحب للأعلى للتالي ↑ (${realIndex + 1}/∞)",
+                                text = "ALQIMMA SHORTS • اسحب للأعلى للتالي ↑ (${realIndex + 1}/${shorts.size})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.56f),
                             )
@@ -1010,55 +1216,85 @@ fun ShortsFeedContent(
                     }
                 }
 
-                // Floating Top Filter Strip + Data Saver Toggle
-                Row(
+                // Floating Top Filter Strip + Sub-filters + Play/Pause + Data Saver Toggle
+                Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .background(
-                            Brush.verticalGradient(listOf(NavyDeep.copy(alpha = 0.85f), Color.Transparent))
+                            Brush.verticalGradient(listOf(NavyDeep.copy(alpha = 0.88f), Color.Transparent))
                         )
-                        .padding(top = 12.dp, bottom = 10.dp, end = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(top = 10.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        filterBar()
-                    }
-                    Surface(
-                        onClick = {
-                            val next = !dataSaverEnabled
-                            dataSaverEnabled = next
-                            OfflineMediaManager.setDataSaverEnabled(context, next)
-                            onNotify(if (next) "توفير الباقة مفعّل في ريلز القمة ✓" else "تشغيل مباشر في ريلز القمة")
-                        },
-                        shape = RoundedCornerShape(100.dp),
-                        color = if (dataSaverEnabled) com.example.ui.theme.AccentEmerald.copy(alpha = 0.25f) else NavyDeep.copy(alpha = 0.72f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (dataSaverEnabled) com.example.ui.theme.AccentEmerald else Color.White.copy(alpha = 0.28f),
-                        ),
-                        modifier = Modifier.heightIn(min = 48.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        Box(modifier = Modifier.weight(1f)) {
+                            filterBar()
+                        }
+                        if (MediaUrlHelper.detectReelSource(currentShort.youtubeUrl) == ReelSourceType.YOUTUBE && activeWebView != null) {
+                            IconButton(
+                                onClick = {
+                                    val nextPaused = !isPaused
+                                    isPaused = nextPaused
+                                    val fn = if (nextPaused) "qimmaPause()" else "qimmaPlay()"
+                                    runCatching {
+                                        activeWebView?.evaluateJavascript(
+                                            "if (typeof qimmaPause === 'function') $fn;",
+                                            null,
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                    contentDescription = if (isPaused) "تشغيل" else "إيقاف مؤقت",
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = {
+                                val next = !dataSaverEnabled
+                                dataSaverEnabled = next
+                                OfflineMediaManager.setDataSaverEnabled(context, next)
+                                onNotify(if (next) "توفير الباقة مفعّل في ALQIMMA SHORTS ✓" else "تشغيل مباشر في ALQIMMA SHORTS")
+                            },
+                            shape = RoundedCornerShape(100.dp),
+                            color = if (dataSaverEnabled) com.example.ui.theme.AccentEmerald.copy(alpha = 0.25f) else NavyDeep.copy(alpha = 0.72f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (dataSaverEnabled) com.example.ui.theme.AccentEmerald else Color.White.copy(alpha = 0.28f),
+                            ),
+                            modifier = Modifier.heightIn(min = 48.dp),
                         ) {
-                            Icon(
-                                Icons.Rounded.DataSaverOn,
-                                contentDescription = "توفير الباقة",
-                                tint = if (dataSaverEnabled) com.example.ui.theme.AccentEmerald else Color.White,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = if (dataSaverEnabled) "موفر" else "عادي",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DataSaverOn,
+                                    contentDescription = "توفير الباقة",
+                                    tint = if (dataSaverEnabled) com.example.ui.theme.AccentEmerald else Color.White,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = if (dataSaverEnabled) "موفر" else "عادي",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
+                    subFilterStrip?.invoke()
                 }
             }
         }
@@ -1074,6 +1310,69 @@ fun ShortsFeedContent(
             authorVerified = authorVerified,
             onDismiss = { activeCommentShort = null },
             onCountChanged = { newCount -> commentCounts[tid] = newCount },
+        )
+    }
+
+    reportingShort?.let { s ->
+        var reason by remember(s.id) { mutableStateOf("") }
+        val presets = listOf("محتوى غير مناسب", "الرابط لا يعمل", "مادة أو صف غير صحيح", "تكرار")
+        AlertDialog(
+            onDismissRequest = { reportingShort = null },
+            title = { Text("الإبلاغ عن مقطع: ${s.title}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "اختر سبب البلاغ أو اكتب تفاصيله لمراجعته في لوحة الإدارة:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(presets) { p ->
+                            FilterChip(
+                                selected = reason == p,
+                                onClick = { reason = p },
+                                label = { Text(p) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = reason,
+                        onValueChange = { reason = it },
+                        label = { Text("سبب البلاغ") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = reason.trim().length >= 4,
+                    onClick = {
+                        val cleanReason = reason.trim()
+                        if (onSubmitShortReport != null && cleanReason.length >= 4) {
+                            onSubmitShortReport(s.id, s.title, cleanReason)
+                        } else {
+                            val res = CreatorShortsStore.submitReport(
+                                context = context,
+                                shortId = s.id,
+                                shortTitle = s.title,
+                                reporterAccount = authorUsername,
+                                reason = cleanReason,
+                            )
+                            res.onSuccess {
+                                onNotify("تم إرسال البلاغ للإدارة للمراجعة ✓")
+                            }.onFailure { err ->
+                                onNotify(err.message ?: "تعذر إرسال البلاغ")
+                            }
+                        }
+                        reportingShort = null
+                    },
+                ) { Text("إرسال البلاغ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { reportingShort = null }) { Text("إلغاء") }
+            },
         )
     }
 

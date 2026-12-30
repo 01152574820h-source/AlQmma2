@@ -548,3 +548,115 @@ test("Separated examAnswerKeys, immutable auditLogs, and curriculumVersions acce
     })
   );
 });
+
+test("Shorts HIDDEN visibility, short_reports moderation queue, and student auditLogs denial", async () => {
+  const admin = ownerDb();
+  const sDb = studentDb(STUDENT_UID);
+  const oDb = studentDb(OTHER_UID);
+  const now = pastDate(3000);
+
+  // Admin creates a PUBLISHED short
+  await assertSucceeds(
+    admin.collection("shorts").doc("sh_pub_1").set({
+      title: "ملخص قانون أوم في 60 ثانية",
+      subject: "الفيزياء",
+      grade: "THIRD",
+      teacherName: "أ. محمد القمة",
+      durationSec: 60,
+      keyTakeaway: "V = I × R",
+      youtubeUrl: "https://youtube.com/shorts/dQw4w9WgXcQ",
+      likesCount: 0,
+      visibility: "PUBLISHED",
+      createdByUid: OWNER_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student can read published short and filtered query
+  await assertSucceeds(sDb.collection("shorts").doc("sh_pub_1").get());
+  await assertSucceeds(sDb.collection("shorts").where("visibility", "==", "PUBLISHED").get());
+  await assertFails(sDb.collection("shorts").get());
+
+  // Student CANNOT hide a short
+  await assertFails(
+    sDb.collection("shorts").doc("sh_pub_1").update({
+      visibility: "HIDDEN",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Student submits a short report (valid payload matching Kotlin repository)
+  await assertSucceeds(
+    sDb.collection("short_reports").doc("rep_1").set({
+      shortId: "sh_pub_1",
+      shortTitle: "ملخص قانون أوم في 60 ثانية",
+      reporterUid: STUDENT_UID,
+      reporterName: "سارة",
+      reason: "الرابط لا يعمل داخل المشغل",
+      status: "OPEN",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student cannot spoof reporterUid or pre-resolve report
+  await assertFails(
+    sDb.collection("short_reports").doc("rep_spoof").set({
+      shortId: "sh_pub_1",
+      shortTitle: "ملخص",
+      reporterUid: OTHER_UID,
+      reason: "تزوير",
+      status: "OPEN",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    sDb.collection("short_reports").doc("rep_resolved").set({
+      shortId: "sh_pub_1",
+      shortTitle: "ملخص",
+      reporterUid: STUDENT_UID,
+      reason: "بلاغ غير مسموح",
+      status: "RESOLVED",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Cross-user isolation & unfiltered list denied for students
+  await assertFails(oDb.collection("short_reports").doc("rep_1").get());
+  await assertFails(sDb.collection("short_reports").get());
+  await assertSucceeds(sDb.collection("short_reports").where("reporterUid", "==", STUDENT_UID).get());
+
+  // Admin can list all reports, resolve report, hide short, and append auditLog
+  await assertSucceeds(admin.collection("short_reports").get());
+  await assertSucceeds(
+    admin.collection("short_reports").doc("rep_1").update({
+      status: "RESOLVED",
+      resolvedByUid: OWNER_UID,
+      resolutionAction: "HIDE_SHORT",
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertSucceeds(
+    admin.collection("shorts").doc("sh_pub_1").update({
+      visibility: "HIDDEN",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Once HIDDEN, student cannot get the short, while admin can still list all shorts
+  await assertFails(sDb.collection("shorts").doc("sh_pub_1").get());
+  await assertSucceeds(admin.collection("shorts").get());
+
+  // Student CANNOT write to auditLogs
+  await assertFails(
+    sDb.collection("auditLogs").doc("log_student").set({
+      actorUid: STUDENT_UID,
+      action: "SHORT_HIDDEN",
+      entityType: "shorts",
+      createdAt: now,
+    })
+  );
+});

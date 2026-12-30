@@ -116,7 +116,14 @@ fun GlobalSearchScreen(
         GlobalSearchEngine.suggestions(query, normalizedProfile, lessons, exams, libraryItems, limit = 6)
     }
 
-    val results = remember(query, selectedType, selectedSubject, normalizedProfile, lessons, exams, libraryItems, shorts, communities, mistakes) {
+    val hiddenShortIds = remember(shorts) {
+        com.example.data.CreatorShortsStore.getHiddenShortIds(context)
+    }
+    val visibleShorts = remember(shorts, hiddenShortIds) {
+        shorts.filter { it.visibility == "PUBLISHED" && it.id !in hiddenShortIds }
+    }
+
+    val results = remember(query, selectedType, selectedSubject, normalizedProfile, lessons, exams, libraryItems, visibleShorts, communities, mistakes) {
         GlobalSearchEngine.search(
             query = query,
             rawProfile = normalizedProfile,
@@ -124,7 +131,7 @@ fun GlobalSearchScreen(
             lessons = lessons,
             exams = exams,
             libraryItems = libraryItems,
-            shorts = shorts,
+            shorts = visibleShorts,
             communities = communities,
             mistakes = mistakes,
             limit = 50,

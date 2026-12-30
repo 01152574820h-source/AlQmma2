@@ -18,9 +18,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
 import com.example.data.AccessLevel
+import com.example.data.AuditLogEntry
 import com.example.data.Competition
 import com.example.data.CompetitionStatus
 import com.example.data.EGYPTIAN_SUBJECTS
@@ -53,6 +58,7 @@ import com.example.data.LibraryItem
 import com.example.data.MediaUrlHelper
 import com.example.data.QuestionStatus
 import com.example.data.ReelSourceType
+import com.example.data.ShortReportDoc
 import com.example.data.StudyShort
 import com.example.data.SupportTicket
 import com.example.data.TeacherQuestion
@@ -263,6 +269,10 @@ fun OwnerLibraryAndShortsTab(
     onDeleteLibrary: (String) -> Unit,
     onCreateShort: (String, String, GradeScope, String, Int, String, String) -> Unit,
     onDeleteShort: (String) -> Unit,
+    shortReportsState: UiState<List<ShortReportDoc>> = UiState.Success(emptyList()),
+    auditLogsState: UiState<List<AuditLogEntry>> = UiState.Success(emptyList()),
+    onSetShortVisibility: ((String, String) -> Unit)? = null,
+    onResolveShortReport: ((reportId: String, shortId: String, hideShortToo: Boolean) -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var showAddLib by remember { mutableStateOf(false) }
@@ -273,11 +283,25 @@ fun OwnerLibraryAndShortsTab(
 
     val libList = (libraryState as? UiState.Success)?.data.orEmpty()
     val shortsList = (shortsState as? UiState.Success)?.data.orEmpty()
+    val cloudReports = (shortReportsState as? UiState.Success)?.data.orEmpty()
+    val auditLogs = (auditLogsState as? UiState.Success)?.data.orEmpty()
     val submissions = remember(submissionRefresh) {
         com.example.data.CreatorShortsStore.listAllSubmissions(context)
     }
     val pendingSubs = remember(submissions) {
         submissions.filter { it.status == com.example.data.ShortSubmissionStatus.PENDING }
+    }
+    val localReports = remember(submissionRefresh) {
+        com.example.data.CreatorShortsStore.listReports(context)
+    }
+    val pendingCloudReports = remember(cloudReports) { cloudReports.filter { it.isOpen } }
+    val pendingLocalReports = remember(localReports) { localReports.filter { !it.resolved } }
+    val totalPendingReports = pendingCloudReports.size + pendingLocalReports.size
+    val hiddenIds = remember(submissionRefresh) {
+        com.example.data.CreatorShortsStore.getHiddenShortIds(context)
+    }
+    val vipIds = remember(submissionRefresh) {
+        com.example.data.CreatorShortsStore.getVipReelIds(context)
     }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -414,15 +438,236 @@ fun OwnerLibraryAndShortsTab(
                 }
             }
         }
-        item { Text("مقاطع ريلز القمة (${shortsList.size})", style = MaterialTheme.typography.titleMedium) }
-        items(shortsList, key = { it.id }) { s ->
-            AlQimmaCard {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.title, style = MaterialTheme.typography.titleSmall)
-                        Text("${s.subject} • ${s.durationSec} ث • ${s.likesCount} إعجاب", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Reports Moderation Queue (Cloud Firestore + Local fallback)
+        item {
+            Text(
+                text = "بلاغات المقاطع القصيرة ($totalPendingReports مفتوحة)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (totalPendingReports > 0) StatusDangerDark else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (cloudReports.isEmpty() && localReports.isEmpty()) {
+            item {
+                AlQimmaCard {
+                    Text(
+                        text = "لا توجد بلاغات على المقاطع القصيرة حالياً.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            items(cloudReports, key = { "cloud_${it.id}" }) { rep ->
+                val resolved = !rep.isOpen
+                AlQimmaCard(
+                    borderColor = if (resolved) StatusSuccessDark.copy(0.3f) else StatusDangerDark.copy(0.45f),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AlQimmaBadge(
+                                    text = when (rep.status) {
+                                        "RESOLVED" -> "تم الإخفاء ✓"
+                                        "DISMISSED" -> "تم التجاهل ✓"
+                                        else -> "بلاغ سحابي"
+                                    },
+                                    containerColor = (if (resolved) StatusSuccessDark else StatusDangerDark).copy(alpha = 0.16f),
+                                    contentColor = if (resolved) StatusSuccessDark else StatusDangerDark,
+                                    icon = Icons.Rounded.Flag,
+                                )
+                            }
+                            Text(rep.reporterName.ifBlank { "طالب" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(rep.shortTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("السبب: ${rep.reason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!resolved) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (onResolveShortReport != null) {
+                                            onResolveShortReport(rep.id, rep.shortId, false)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                ) { Text("تجاهل وحل") }
+                                AlQimmaGradientButton(
+                                    text = "إخفاء المقطع",
+                                    onClick = {
+                                        if (onResolveShortReport != null) {
+                                            onResolveShortReport(rep.id, rep.shortId, true)
+                                            com.example.data.CreatorShortsStore.setShortHidden(context, rep.shortId, true)
+                                            submissionRefresh += 1
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                )
+                            }
+                        }
                     }
-                    IconButton(onClick = { onDeleteShort(s.id) }) { Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark) }
+                }
+            }
+            items(localReports, key = { "local_${it.id}" }) { rep ->
+                AlQimmaCard(
+                    borderColor = if (rep.resolved) StatusSuccessDark.copy(0.3f) else StatusDangerDark.copy(0.45f),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AlQimmaBadge(
+                                text = if (rep.resolved) "تم الحل ✓" else "بلاغ محلي",
+                                containerColor = (if (rep.resolved) StatusSuccessDark else StatusDangerDark).copy(alpha = 0.16f),
+                                contentColor = if (rep.resolved) StatusSuccessDark else StatusDangerDark,
+                                icon = Icons.Rounded.Flag,
+                            )
+                            Text("@${rep.reporterAccount}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(rep.shortTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("السبب: ${rep.reason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!rep.resolved) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        com.example.data.CreatorShortsStore.resolveReport(context, rep.id, hideShortToo = false)
+                                        statusNotice = "تم إغلاق البلاغ والإبقاء على المقطع ✓"
+                                        submissionRefresh += 1
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                ) { Text("تجاهل وحل") }
+                                AlQimmaGradientButton(
+                                    text = "إخفاء المقطع",
+                                    onClick = {
+                                        com.example.data.CreatorShortsStore.resolveReport(context, rep.id, hideShortToo = true)
+                                        onSetShortVisibility?.invoke(rep.shortId, "HIDDEN")
+                                        statusNotice = "تم إخفاء المقطع وحل البلاغ ✓"
+                                        submissionRefresh += 1
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Text("مقاطع ALQIMMA SHORTS (${shortsList.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold) }
+        items(shortsList, key = { it.id }) { s ->
+            val src = MediaUrlHelper.detectReelSource(s.youtubeUrl)
+            val srcColor = when (src) {
+                ReelSourceType.YOUTUBE -> QimmaElectric
+                ReelSourceType.TIKTOK -> AccentViolet
+                ReelSourceType.DIRECT_VIDEO -> AccentEmerald
+                ReelSourceType.UNSUPPORTED -> StatusWarningDark
+            }
+            val isHidden = s.visibility == "HIDDEN" || s.id in hiddenIds
+            val isDraft = s.visibility == "DRAFT"
+            val isVip = s.id in vipIds
+            AlQimmaCard(borderColor = if (isHidden) StatusDangerDark.copy(0.4f) else srcColor.copy(0.32f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AlQimmaBadge(
+                                    text = when (src) {
+                                        ReelSourceType.YOUTUBE -> "YouTube"
+                                        ReelSourceType.TIKTOK -> "TikTok"
+                                        ReelSourceType.DIRECT_VIDEO -> "MP4"
+                                        ReelSourceType.UNSUPPORTED -> "بطاقة"
+                                    },
+                                    containerColor = srcColor.copy(alpha = 0.16f),
+                                    contentColor = srcColor,
+                                )
+                                if (isVip) {
+                                    AlQimmaBadge(text = "VIP", containerColor = QimmaGold.copy(0.2f), contentColor = QimmaGold)
+                                }
+                                if (isHidden) {
+                                    AlQimmaBadge(text = "مخفي", containerColor = StatusDangerDark.copy(0.18f), contentColor = StatusDangerDark)
+                                } else if (isDraft) {
+                                    AlQimmaBadge(text = "مسودة", containerColor = StatusWarningDark.copy(0.18f), contentColor = StatusWarningDark)
+                                }
+                            }
+                            Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("${s.subject} • ${s.teacherName} • ${s.durationSec} ث • ${s.likesCount} إعجاب", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row {
+                            IconButton(
+                                onClick = {
+                                    com.example.data.CreatorShortsStore.setVipReel(context, s.id, !isVip)
+                                    statusNotice = if (!isVip) "تم تمييز «${s.title}» كمقطع VIP ✓" else "تم تحويل «${s.title}» لمجاني"
+                                    submissionRefresh += 1
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Rounded.WorkspacePremium,
+                                    contentDescription = if (isVip) "إلغاء VIP" else "جعله VIP",
+                                    tint = if (isVip) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val nextHidden = !isHidden
+                                    com.example.data.CreatorShortsStore.setShortHidden(context, s.id, nextHidden)
+                                    onSetShortVisibility?.invoke(s.id, if (nextHidden) "HIDDEN" else "PUBLISHED")
+                                    statusNotice = if (nextHidden) "تم إخفاء «${s.title}» من الطلاب" else "تم إعادة إظهار «${s.title}» للطلاب ✓"
+                                    submissionRefresh += 1
+                                },
+                            ) {
+                                Icon(
+                                    if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                    contentDescription = if (isHidden) "إظهار" else "إخفاء",
+                                    tint = if (isHidden) AccentEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = { onDeleteShort(s.id) }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (auditLogs.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "سجل التدقيق الإداري (${auditLogs.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+            items(auditLogs.take(15), key = { "audit_${it.id}" }) { log ->
+                AlQimmaCard(contentPadding = PaddingValues(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            AlQimmaBadge(text = log.action, containerColor = QimmaElectric.copy(0.14f), contentColor = QimmaElectric)
+                            Text(log.entityType, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (log.summary.isNotBlank()) {
+                            Text(log.summary, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }

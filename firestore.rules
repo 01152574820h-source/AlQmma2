@@ -245,7 +245,7 @@ service cloud.firestore {
              data.keyTakeaway is string && data.keyTakeaway.size() >= 2 && data.keyTakeaway.size() <= 1500 &&
              isValidOptionalString(data, 'youtubeUrl', 500) &&
              data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 10000000 &&
-             data.visibility in ['PUBLISHED', 'DRAFT'] &&
+             data.visibility in ['PUBLISHED', 'DRAFT', 'HIDDEN'] &&
              data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
              isValidPastOrNowTimestamp(data.createdAt) &&
              isValidPastOrNowTimestamp(data.updatedAt);
@@ -678,6 +678,36 @@ service cloud.firestore {
                        incoming().createdByUid == existing().createdByUid &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['versionCode', 'academicYear', 'system', 'status', 'notes', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(versionId);
+    }
+
+    // --- 17. SHORTS MODERATION REPORTS ---
+    function isValidShortReport(data) {
+      return data.shortId is string && data.shortId.size() >= 1 && data.shortId.size() <= 128 &&
+             data.shortTitle is string && data.shortTitle.size() >= 1 && data.shortTitle.size() <= 140 &&
+             data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+             isValidOptionalString(data, 'reporterName', 80) &&
+             data.reason is string && data.reason.size() >= 4 && data.reason.size() <= 500 &&
+             data.status in ['OPEN', 'RESOLVED', 'DISMISSED'] &&
+             isValidOptionalString(data, 'resolvedByUid', 128) &&
+             isValidOptionalString(data, 'resolutionAction', 40) &&
+             isValidPastOrNowTimestamp(data.createdAt) &&
+             isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    match /short_reports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || (isSignedIn() && existing().reporterUid == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || resource.data.reporterUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(reportId) && isValidShortReport(incoming()) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['shortId', 'shortTitle', 'reporterUid', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['shortId', 'shortTitle', 'reporterUid', 'reporterName', 'reason', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(reportId) && isValidShortReport(incoming()) &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().shortId == existing().shortId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedByUid', 'resolutionAction', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(reportId);
     }
   }
 }

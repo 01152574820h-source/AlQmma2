@@ -851,8 +851,10 @@ fun UnifiedShortPlayer(
     modifier: Modifier = Modifier,
     autoplay: Boolean = false,
     loop: Boolean = true,
+    mute: Boolean = false,
     lowData: Boolean = true,
     requireTapToStream: Boolean = false,
+    onWebViewReady: ((WebView?) -> Unit)? = null,
 ) {
     val source = remember(rawUrl) { MediaUrlHelper.detectReelSource(rawUrl) }
     when (source) {
@@ -861,6 +863,13 @@ fun UnifiedShortPlayer(
             var isBuffering by remember(rawUrl) { mutableStateOf(true) }
             var videoError by remember(rawUrl) { mutableStateOf(false) }
             var retryNonce by remember(rawUrl) { mutableIntStateOf(0) }
+            var activeMediaPlayer by remember(rawUrl) { mutableStateOf<android.media.MediaPlayer?>(null) }
+            LaunchedEffect(mute, activeMediaPlayer) {
+                runCatching {
+                    val vol = if (mute) 0f else 1f
+                    activeMediaPlayer?.setVolume(vol, vol)
+                }
+            }
             Box(modifier = modifier.background(Color.Black), contentAlignment = Alignment.Center) {
                 var started by remember(rawUrl, requireTapToStream) { mutableStateOf(!requireTapToStream) }
                 if (!started) {
@@ -932,6 +941,9 @@ fun UnifiedShortPlayer(
                                     setOnPreparedListener { mp ->
                                         isBuffering = false
                                         mp.isLooping = loop
+                                        activeMediaPlayer = mp
+                                        val vol = if (mute) 0f else 1f
+                                        runCatching { mp.setVolume(vol, vol) }
                                         start()
                                     }
                                     setOnErrorListener { _, _, _ ->
@@ -967,8 +979,10 @@ fun UnifiedShortPlayer(
                 subject = subject,
                 autoplay = autoplay,
                 loop = loop,
+                mute = mute,
                 lowData = lowData,
                 requireTapToStream = requireTapToStream,
+                onWebViewReady = onWebViewReady,
                 modifier = modifier,
                 onFallbackOpenExternal = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))) }

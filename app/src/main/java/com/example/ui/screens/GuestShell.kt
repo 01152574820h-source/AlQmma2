@@ -633,6 +633,7 @@ fun GuestModeContent(
                             announcementsState = UiState.Success(localAnnouncements.toList()),
                             tasksState = UiState.Success(localTasks.toList()),
                             attemptsState = UiState.Success(localAttempts.toList()),
+                            shorts = localShorts.toList(),
                             username = guestProfile.username,
                             isVerified = isLocalOwner,
                             system = guestProfile.system,
@@ -928,6 +929,11 @@ fun GuestModeContent(
                             authorUsername = guestProfile.username,
                             authorVerified = isLocalOwner,
                             hasPro = isLocalOwner,
+                            lessons = localLessons.toList(),
+                            onOpenLesson = { lesson ->
+                                activeLesson = lesson
+                                onSelectTab(1)
+                            },
                             onOpenPlans = { onSetPlansSheet(true) },
                             onShortWatchedReward = { short ->
                                 val updated = guestProfile.copy(xp = guestProfile.xp + 10L)

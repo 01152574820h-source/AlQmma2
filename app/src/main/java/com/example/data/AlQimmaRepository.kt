@@ -1159,11 +1159,49 @@ class AlQimmaRepository(
         }
     }
 
-    // --- STUDY SHORTS ---
-    fun observeShorts(uid: String): Flow<List<StudyShort>> = flow {
+    // --- AUDIT LOGS (APPEND-ONLY ADMIN) ---
+    private suspend fun writeAuditLog(
+        action: String,
+        entityType: String,
+        entityId: String,
+        summary: String,
+    ) {
+        val uid = auth.currentUser?.uid ?: return
+        runCatching {
+            val payload = mapOf<String, Any?>(
+                "actorUid" to uid,
+                "action" to action.trim().take(100),
+                "entityType" to entityType.trim().take(60),
+                "entityId" to entityId.trim().take(128).ifBlank { null },
+                "summary" to summary.trim().take(500).ifBlank { null },
+                "createdAt" to FieldValue.serverTimestamp(),
+            ).filterValues { it != null }
+            db.collection("auditLogs").document().set(payload).await()
+        }
+    }
+
+    fun observeAuditLogs(uid: String): Flow<List<AuditLogEntry>> = flow {
         emitAll(
+            db.collection("auditLogs")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AuditLogEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                        .take(40)
+                }
+                .logAndRethrow(OperationType.LIST, "auditLogs", uid)
+        )
+    }
+
+    // --- STUDY SHORTS ---
+    fun observeShorts(uid: String, includeHidden: Boolean = false): Flow<List<StudyShort>> = flow {
+        val query = if (includeHidden) {
             db.collection("shorts")
-                .whereEqualTo("visibility", "PUBLISHED")
+        } else {
+            db.collection("shorts").whereEqualTo("visibility", "PUBLISHED")
+        }
+        emitAll(
+            query
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(StudyShort::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -1204,8 +1242,9 @@ class AlQimmaRepository(
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
         val ref = db.collection("shorts").document()
         return try {
+            val cleanTitle = title.trim().take(140)
             val payload = mapOf<String, Any?>(
-                "title" to title.trim().take(140),
+                "title" to cleanTitle,
                 "subject" to subject.trim().take(80),
                 "grade" to grade.name,
                 "teacherName" to teacherName.trim().take(80).ifBlank { "فريق القمة" },
@@ -1219,6 +1258,7 @@ class AlQimmaRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
             ).filterValues { it != null }
             ref.set(payload).await()
+            writeAuditLog("SHORT_CREATED", "shorts", ref.id, "نشر مقطع: $cleanTitle")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1228,16 +1268,130 @@ class AlQimmaRepository(
         }
     }
 
+    suspend fun updateShortVisibility(shortId: String, visibility: String): Result<Unit> {
+        val cleanVis = visibility.uppercase()
+        if (cleanVis !in listOf("PUBLISHED", "DRAFT", "HIDDEN")) {
+            return Result.failure(IllegalArgumentException("حالة الظهور غير صالحة"))
+        }
+        val ref = db.collection("shorts").document(shortId)
+        return try {
+            requireUserId()
+            ref.update(
+                mapOf(
+                    "visibility" to cleanVis,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            writeAuditLog("SHORT_VISIBILITY_$cleanVis", "shorts", shortId, "تغيير ظهور المقطع إلى $cleanVis")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteShort(id: String): Result<Unit> {
         val ref = db.collection("shorts").document(id)
         return try {
             requireUserId()
             ref.delete().await()
+            writeAuditLog("SHORT_DELETED", "shorts", id, "حذف مقطع قصير")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    // --- SHORTS MODERATION REPORTS ---
+    fun observeShortReports(uid: String): Flow<List<ShortReportDoc>> = flow {
+        emitAll(
+            db.collection("short_reports")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(ShortReportDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                }
+                .logAndRethrow(OperationType.LIST, "short_reports", uid)
+        )
+    }
+
+    suspend fun submitShortReport(
+        shortId: String,
+        shortTitle: String,
+        reporterName: String,
+        reason: String,
+    ): Result<Unit> {
+        val cleanReason = reason.trim()
+        if (cleanReason.length < 4) {
+            return Result.failure(IllegalArgumentException("اكتب سبب البلاغ بوضوح (4 أحرف على الأقل)"))
+        }
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("يجب تسجيل الدخول أولاً"))
+        val ref = db.collection("short_reports").document()
+        return try {
+            val payload = mapOf<String, Any?>(
+                "shortId" to shortId.trim().take(128).ifBlank { "unknown" },
+                "shortTitle" to shortTitle.trim().take(140).ifBlank { "مقطع ريلز" },
+                "reporterUid" to uid,
+                "reporterName" to reporterName.trim().take(80).ifBlank { null },
+                "reason" to cleanReason.take(500),
+                "status" to "OPEN",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ).filterValues { it != null }
+            ref.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resolveShortReport(
+        reportId: String,
+        shortId: String,
+        hideShortToo: Boolean,
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val reportRef = db.collection("short_reports").document(reportId)
+        val newStatus = if (hideShortToo) "RESOLVED" else "DISMISSED"
+        val actionLabel = if (hideShortToo) "HIDE_SHORT" else "DISMISS"
+        return try {
+            reportRef.update(
+                mapOf(
+                    "status" to newStatus,
+                    "resolvedByUid" to uid,
+                    "resolutionAction" to actionLabel,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            if (hideShortToo && shortId.isNotBlank()) {
+                runCatching {
+                    db.collection("shorts").document(shortId).update(
+                        mapOf(
+                            "visibility" to "HIDDEN",
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        )
+                    ).await()
+                }
+            }
+            writeAuditLog(
+                action = if (hideShortToo) "SHORT_REPORT_HIDE" else "SHORT_REPORT_DISMISS",
+                entityType = "short_reports",
+                entityId = reportId,
+                summary = if (hideShortToo) "حل البلاغ وإخفاء المقطع $shortId" else "تجاهل وإغلاق البلاغ",
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, reportRef.path)
             Result.failure(e)
         }
     }

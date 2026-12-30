@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -74,16 +75,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
+import com.example.core.rememberIsOnline
 import com.example.data.Announcement
 import com.example.data.BaccalaureateTrack
+import com.example.data.CreatorShortsStore
 import com.example.data.CurriculumFilter
 import com.example.data.EducationSystem
 import com.example.data.Exam
 import com.example.data.ExamAttempt
 import com.example.data.LeagueTier
 import com.example.data.Lesson
+import com.example.data.MediaUrlHelper
 import com.example.data.OWNER_USERNAME
+import com.example.data.ReelSourceType
 import com.example.data.SmartLearningStores
+import com.example.data.StudyShort
 import com.example.data.StudyTask
 import com.example.data.UserProfile
 import com.example.data.WatchAndDownloadStore
@@ -116,6 +122,7 @@ fun HomeScreen(
     announcementsState: UiState<List<Announcement>>,
     tasksState: UiState<List<StudyTask>> = UiState.Success(emptyList()),
     attemptsState: UiState<List<ExamAttempt>> = UiState.Success(emptyList()),
+    shorts: List<StudyShort> = emptyList(),
     username: String = "student",
     isVerified: Boolean = false,
     system: EducationSystem = EducationSystem.THANAWEya,
@@ -223,6 +230,18 @@ fun HomeScreen(
     val hasPro = profile?.hasProAccess == true
     val pendingTasks = tasks.count { !it.completed }
 
+    val isOnline by rememberIsOnline()
+    val hiddenShortIds = remember(shorts) { CreatorShortsStore.getHiddenShortIds(context) }
+    val personalizedShorts = remember(shorts, grade, hiddenShortIds) {
+        val visible = shorts.filter { it.visibility == "PUBLISHED" && it.id !in hiddenShortIds }
+        if (visible.isEmpty()) emptyList()
+        else {
+            val scoped = if (grade == null) visible
+            else visible.filter { CurriculumFilter.matchesGradeScope(it.grade, grade) }.ifEmpty { visible }
+            CreatorShortsStore.interleaveBySource(scoped).take(6)
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
@@ -231,6 +250,37 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (!isOnline) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = AccentCoral.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, AccentCoral.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.WifiOff, contentDescription = "غير متصل", tint = AccentCoral, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "أنت غير متصل بالإنترنت حالياً",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AccentCoral,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "قد لا تعكس البيانات آخر تحديثات الخادم. يمكنك فتح المذكرات المحفوظة أوفلاين.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             // 1. Sleek Obsidian + Emerald + Gold Student Hero (dramatic VIP distinction!)
             item {
                 AnimatedVisibility(
@@ -503,7 +553,7 @@ fun HomeScreen(
                     val isWatched = continueLesson.id in watchedIds
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeaderRow(
-                            title = if (lastLessonId != null && continueLesson.id == lastLessonId) "كمّل مذاكرتك من حيث وقفت" else "ابدأ بهذا الدرس المقترح",
+                            title = if (lastLessonId != null && continueLesson.id == lastLessonId) "استكمال الدراسة • CONTINUE LEARNING" else "ابدأ بهذا الدرس المقترح",
                             actionLabel = "كل الدروس",
                             onAction = onOpenLearn,
                         )
@@ -734,100 +784,158 @@ fun HomeScreen(
                 }
             }
 
-            // 5.75 Vertical Portrait Preview Strip for "ريلز القمة"
-            if (myLessons.isNotEmpty()) {
+            // 5.75 Vertical Portrait Preview Strip for "ALQIMMA SHORTS" (real shorts mixed YT + TikTok!)
+            if (personalizedShorts.isNotEmpty() || myLessons.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeaderRow(
-                            title = "ريلز القمة السريعة",
+                            title = "ALQIMMA SHORTS • مقاطع سريعة",
                             actionLabel = "مشاهدة الكل",
                             onAction = onOpenShorts,
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(myLessons.take(6), key = { "reel_prev_${it.id}" }) { reelItem ->
-                                val isVipPreview = (myLessons.indexOf(reelItem) % 3 == 2)
-                                Surface(
-                                    onClick = onOpenShorts,
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = NavyDeep,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isVipPreview) QimmaGold.copy(alpha = 0.72f) else QimmaPrimary.copy(alpha = 0.38f),
-                                    ),
-                                    modifier = Modifier
-                                        .width(126.dp)
-                                        .height(186.dp),
-                                ) {
-                                    Box(modifier = Modifier.fillMaxSize()) {
-                                        YouTubeThumbnailImage(
-                                            videoUrl = reelItem.videoUrl,
-                                            subject = reelItem.subject,
-                                            contentDescription = reelItem.title,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        listOf(NavyDeep.copy(alpha = 0.16f), NavyDeep.copy(alpha = 0.9f))
-                                                    )
-                                                ),
-                                        )
-                                        if (isVipPreview) {
+                            if (personalizedShorts.isNotEmpty()) {
+                                items(personalizedShorts, key = { "short_prev_${it.id}" }) { shortItem ->
+                                    val src = MediaUrlHelper.detectReelSource(shortItem.youtubeUrl)
+                                    val srcLabel = when (src) {
+                                        ReelSourceType.TIKTOK -> "TikTok"
+                                        ReelSourceType.YOUTUBE -> "YouTube"
+                                        ReelSourceType.DIRECT_VIDEO -> "MP4"
+                                        ReelSourceType.UNSUPPORTED -> "${shortItem.durationSec}ث"
+                                    }
+                                    val badgeAccent = when (src) {
+                                        ReelSourceType.TIKTOK -> AccentViolet
+                                        ReelSourceType.YOUTUBE -> QimmaElectric
+                                        else -> QimmaGold
+                                    }
+                                    Surface(
+                                        onClick = onOpenShorts,
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = NavyDeep,
+                                        border = BorderStroke(1.dp, badgeAccent.copy(alpha = 0.58f)),
+                                        modifier = Modifier
+                                            .width(128.dp)
+                                            .height(190.dp),
+                                    ) {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            YouTubeThumbnailImage(
+                                                videoUrl = shortItem.youtubeUrl,
+                                                subject = shortItem.subject,
+                                                contentDescription = shortItem.title,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(NavyDeep.copy(alpha = 0.16f), NavyDeep.copy(alpha = 0.92f))
+                                                        )
+                                                    ),
+                                            )
                                             Surface(
                                                 shape = RoundedCornerShape(100.dp),
-                                                color = QimmaGold,
+                                                color = badgeAccent,
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
                                                     .padding(7.dp),
                                             ) {
                                                 Text(
-                                                    text = "VIP",
+                                                    text = srcLabel,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = NavyDeep,
+                                                    color = if (badgeAccent == QimmaGold) NavyDeep else Color.White,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                                 )
                                             }
-                                        }
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = NavyDeep.copy(alpha = 0.65f),
-                                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-                                            modifier = Modifier
-                                                .align(Alignment.Center)
-                                                .size(36.dp),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    Icons.Rounded.PlayArrow,
-                                                    contentDescription = "فتح الريل",
-                                                    tint = if (isVipPreview) QimmaGold else Color.White,
-                                                    modifier = Modifier.size(20.dp),
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = NavyDeep.copy(alpha = 0.65f),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                                                modifier = Modifier
+                                                    .align(Alignment.Center)
+                                                    .size(36.dp),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        Icons.Rounded.PlayArrow,
+                                                        contentDescription = "تشغيل المقطع",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            }
+                                            Column(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = shortItem.subject,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = badgeAccent,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                )
+                                                Text(
+                                                    text = shortItem.title,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                         }
-                                        Column(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(8.dp),
-                                        ) {
-                                            Text(
-                                                text = reelItem.subject,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (isVipPreview) QimmaGold else QimmaElectric,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
+                                    }
+                                }
+                            } else {
+                                items(myLessons.take(6), key = { "reel_prev_${it.id}" }) { reelItem ->
+                                    Surface(
+                                        onClick = onOpenShorts,
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = NavyDeep,
+                                        border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.42f)),
+                                        modifier = Modifier
+                                            .width(126.dp)
+                                            .height(186.dp),
+                                    ) {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            YouTubeThumbnailImage(
+                                                videoUrl = reelItem.videoUrl,
+                                                subject = reelItem.subject,
+                                                contentDescription = reelItem.title,
+                                                modifier = Modifier.fillMaxSize(),
                                             )
-                                            Text(
-                                                text = reelItem.title,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(NavyDeep.copy(alpha = 0.16f), NavyDeep.copy(alpha = 0.9f))
+                                                        )
+                                                    ),
                                             )
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = NavyDeep.copy(alpha = 0.65f),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                                                modifier = Modifier
+                                                    .align(Alignment.Center)
+                                                    .size(36.dp),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "فتح المقطع", tint = Color.White, modifier = Modifier.size(20.dp))
+                                                }
+                                            }
+                                            Column(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(8.dp),
+                                            ) {
+                                                Text(reelItem.subject, style = MaterialTheme.typography.labelSmall, color = QimmaElectric, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                Text(reelItem.title, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            }
                                         }
                                     }
                                 }
@@ -905,7 +1013,7 @@ fun HomeScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeaderRow(
-                            title = "دروس مقترحة لك",
+                            title = "مقترح لك • RECOMMENDED FOR YOU",
                             actionLabel = "عرض الكل",
                             onAction = onOpenLearn,
                         )

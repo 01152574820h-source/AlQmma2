@@ -17,7 +17,9 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.example.R
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -39,11 +41,10 @@ private val authInFlight = AtomicBoolean(false)
 @Volatile
 var suppressAutoSignInThisSession: Boolean = false
 
-private fun resolveWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier(WEB_CLIENT_ID_RES, "string", context.packageName)
-    if (resId == 0) return null
-    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
-}
+private fun resolveWebClientId(context: Context): String? =
+    runCatching { context.getString(R.string.default_web_client_id) }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -82,11 +83,16 @@ private fun isPlainUserDismiss(err: Throwable): Boolean {
 }
 
 private fun toArabicAuthError(detail: String): String = when {
+    detail.contains("ERROR_INVALID_CERT_HASH", ignoreCase = true) ||
+        detail.contains("certificate hash", ignoreCase = true) ->
+        "بصمة شهادة توقيع هذه النسخة (SHA-1) غير مسجلة في مشروع Firebase لحزمة com.aistudio.alqimma.qzmpkr [$detail]. أضف SHA-1 وSHA-256 للنسخة المثبّتة في Firebase Console أو ثبّت النسخة الموقّعة بـ debug.keystore.base64."
+    detail.contains("ERROR_USER_DISABLED", ignoreCase = true) ->
+        "تم تعطيل هذا الحساب مؤقتاً. تواصل مع فريق دعم القمة [$detail]."
     detail.contains("28444") ||
         detail.contains("DEVELOPER_ERROR", ignoreCase = true) ||
         detail.contains("10:", ignoreCase = true) ||
         detail.contains("16:", ignoreCase = true) ->
-        "خطأ التحقق من بصمة التطبيق (SHA-1) أو إعداد OAuth في Firebase [$detail]. تأكد من استخدام نفس debug.keystore أو سجّل الآن بالبريد وكلمة السر."
+        "خطأ التحقق من بصمة التطبيق (SHA-1) أو إعداد OAuth في Firebase [$detail]. تأكد من تطابق شهادة التوقيع مع Firebase Console أو سجّل الآن بالبريد وكلمة السر."
     detail.contains("reauth", ignoreCase = true) ||
         detail.contains("cannot find a matching credential", ignoreCase = true) ->
         "خدمات Google على الجهاز رفضت جلسة الحساب [$detail]. امسح كاش Google Play Services أو استخدم التسجيل بالبريد وكلمة السر بالأسفل."
@@ -95,7 +101,7 @@ private fun toArabicAuthError(detail: String): String = when {
         "تعذر الاتصال بخوادم Google. تأكد من الإنترنت وحاول مرة أخرى [$detail]."
     detail.contains("NoCredential", ignoreCase = true) ||
         detail.contains("no credential", ignoreCase = true) ->
-        "لا يوجد حساب Google جاهز للربط على الجهاز [$detail]. جرّب زر «إضافة حساب Google» بالأسفل، أو تأكد من تسجيل بصمة SHA-1 لنسخة GitHub في Firebase. يمكنك أيضاً الدخول فوراً بالبريد وكلمة السر بكامل المميزات."
+        "لا يوجد حساب Google جاهز للربط على الجهاز [$detail]. جرّب زر «إضافة حساب Google» بالأسفل، أو تأكد من تسجيل بصمة SHA-1 لنسخة التطبيق في Firebase."
     detail.isNotBlank() ->
         "تعذّر إكمال تسجيل الدخول بحساب Google [$detail]. انسخ الرسالة للدعم أو ادخل بالبريد وكلمة السر."
     else ->
@@ -125,20 +131,36 @@ private suspend fun finishFirebaseGoogleSignIn(
     onAuthError: (String) -> Unit,
 ) {
     withContext(NonCancellable) {
-        val authResult = Firebase.auth
-            .signInWithCredential(GoogleAuthProvider.getCredential(idToken, null))
-            .await()
-        val signedInUser = authResult.user ?: Firebase.auth.currentUser
-        if (signedInUser != null) {
-            suppressAutoSignInThisSession = false
-            Log.i(AUTH_TAG, "Firebase Google sign-in succeeded for uid=${signedInUser.uid}")
-            withContext(Dispatchers.Main.immediate) {
-                onAuthSuccess()
+        try {
+            val authResult = Firebase.auth
+                .signInWithCredential(GoogleAuthProvider.getCredential(idToken, null))
+                .await()
+            val signedInUser = authResult.user ?: Firebase.auth.currentUser
+            if (signedInUser != null) {
+                suppressAutoSignInThisSession = false
+                Log.i(AUTH_TAG, "Firebase Google sign-in succeeded for uid=${signedInUser.uid}")
+                withContext(Dispatchers.Main.immediate) {
+                    onAuthSuccess()
+                }
+            } else {
+                Log.e(AUTH_TAG, "signInWithCredential completed but currentUser is null")
+                withContext(Dispatchers.Main.immediate) {
+                    onAuthError("اكتمل اختيار الحساب ولكن لم تُحفظ جلسة Firebase. حاول مرة أخرى أو ادخل بالبريد وكلمة السر.")
+                }
             }
-        } else {
-            Log.e(AUTH_TAG, "signInWithCredential completed but currentUser is null")
+        } catch (e: FirebaseAuthException) {
+            val detail = "${e.errorCode}: ${e.localizedMessage.orEmpty().trim()}"
+            Log.e(AUTH_TAG, "FirebaseAuthException during Google sign-in: $detail", e)
             withContext(Dispatchers.Main.immediate) {
-                onAuthError("اكتمل اختيار الحساب ولكن لم تُحفظ جلسة Firebase. حاول مرة أخرى أو ادخل بالبريد وكلمة السر.")
+                onAuthError(toArabicAuthError(detail))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val detail = buildErrorDetail(e)
+            Log.e(AUTH_TAG, "Unexpected error during Firebase signInWithCredential: $detail", e)
+            withContext(Dispatchers.Main.immediate) {
+                onAuthError(toArabicAuthError(detail))
             }
         }
     }
