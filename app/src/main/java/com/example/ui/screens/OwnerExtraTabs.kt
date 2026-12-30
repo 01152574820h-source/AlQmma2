@@ -15,12 +15,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -855,7 +855,7 @@ fun OwnerSupportTab(
                         Spacer(Modifier.height(4.dp))
                         Text("${q.studentName}: ${q.questionText}", style = MaterialTheme.typography.bodyMedium)
                     }
-                    IconButton(onClick = { replyingQuestion = q }) { Icon(Icons.Rounded.Reply, contentDescription = "الرد", tint = QimmaGold) }
+                    IconButton(onClick = { replyingQuestion = q }) { Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = "الرد", tint = QimmaGold) }
                 }
             }
         }
@@ -874,14 +874,14 @@ fun OwnerSupportTab(
                         Text("${t.studentName} — ${t.subject}", style = MaterialTheme.typography.titleSmall)
                         Text(t.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { replyingTicket = t }) { Icon(Icons.Rounded.Reply, contentDescription = "رد وإغلاق", tint = if (resolved) StatusSuccessDark else QimmaElectric) }
+                    IconButton(onClick = { replyingTicket = t }) { Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = "رد وإغلاق", tint = if (resolved) StatusSuccessDark else QimmaElectric) }
                 }
             }
         }
     }
 
     replyingQuestion?.let { q ->
-        var answer by remember { mutableStateOf(q.answerText) }
+        var answer by remember(q.id) { mutableStateOf(q.answerText) }
         AlertDialog(
             onDismissRequest = { replyingQuestion = null },
             title = { Text("الرد على ${q.studentName}") },
@@ -902,7 +902,7 @@ fun OwnerSupportTab(
     }
 
     replyingTicket?.let { t ->
-        var reply by remember { mutableStateOf(t.adminReply) }
+        var reply by remember(t.id) { mutableStateOf(t.adminReply) }
         AlertDialog(
             onDismissRequest = { replyingTicket = null },
             title = { Text("رد على تذكرة: ${t.subject}") },

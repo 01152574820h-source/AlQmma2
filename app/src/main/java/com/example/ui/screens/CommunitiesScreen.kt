@@ -471,14 +471,14 @@ private fun CommunityChatScreen(
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val accountKey = currentUid.ifBlank { "default" }
-    var text by remember { mutableStateOf("") }
+    var text by remember(community.id) { mutableStateOf("") }
     var replyingTo by remember(community.id) { mutableStateOf<CommunityMessage?>(null) }
     var moderationWarning by remember(community.id) { mutableStateOf<String?>(null) }
-    var showSearch by remember { mutableStateOf(false) }
-    var msgQuery by remember { mutableStateOf("") }
-    var showOwnerMenu by remember { mutableStateOf(false) }
-    var showPinDialog by remember { mutableStateOf(false) }
-    var pinDraft by remember(community.pinnedNotice) { mutableStateOf(community.pinnedNotice) }
+    var showSearch by remember(community.id) { mutableStateOf(false) }
+    var msgQuery by remember(community.id) { mutableStateOf("") }
+    var showOwnerMenu by remember(community.id) { mutableStateOf(false) }
+    var showPinDialog by remember(community.id) { mutableStateOf(false) }
+    var pinDraft by remember(community.id, community.pinnedNotice) { mutableStateOf(community.pinnedNotice) }
     var joined by remember(community.id, accountKey, isAdmin) {
         mutableStateOf(isAdmin || WatchAndDownloadStore.isCommunityJoined(context, community.id, accountKey))
     }
