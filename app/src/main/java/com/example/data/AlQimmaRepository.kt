@@ -513,6 +513,7 @@ class AlQimmaRepository(
         return try {
             requireUserId()
             ref.delete().await()
+            writeAuditLog("COMMUNITY_MSG_DELETED", "communities", communityId, "حذف رسالة $messageId")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -532,6 +533,12 @@ class AlQimmaRepository(
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
             ).await()
+            writeAuditLog(
+                action = if (allowLinks) "COMMUNITY_LINKS_ALLOWED" else "COMMUNITY_LINKS_BLOCKED",
+                entityType = "communities",
+                entityId = communityId,
+                summary = if (allowLinks) "السماح بالروابط داخل المجموعة" else "منع الروابط للطلاب داخل المجموعة",
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -545,12 +552,14 @@ class AlQimmaRepository(
         val ref = db.collection("communities").document(communityId)
         return try {
             requireUserId()
+            val cleanNotice = pinnedNotice.trim().take(500)
             ref.update(
                 mapOf(
-                    "pinnedNotice" to pinnedNotice.trim().take(500),
+                    "pinnedNotice" to cleanNotice,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
             ).await()
+            writeAuditLog("COMMUNITY_PIN_UPDATED", "communities", communityId, "تحديث الرسالة المثبتة: ${cleanNotice.take(80)}")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -960,7 +969,7 @@ class AlQimmaRepository(
     ): Result<Unit> {
         val ref = db.collection("users").document(targetUid)
         return try {
-            requireUserId()
+            val actorUid = requireUserId()
             val batch = db.batch()
             val updates = mutableMapOf<String, Any>(
                 "planTier" to planTier.name,
@@ -974,16 +983,25 @@ class AlQimmaRepository(
                 )
             }
             batch.update(ref, updates)
+            val adminRef = db.collection("admins").document(targetUid)
             if (role == UserRole.ADMIN) {
                 batch.set(
-                    db.collection("admins").document(targetUid),
+                    adminRef,
                     mapOf(
                         "userId" to targetUid,
                         "createdAt" to FieldValue.serverTimestamp(),
                     )
                 )
+            } else if (targetUid != actorUid) {
+                batch.delete(adminRef)
             }
             batch.commit().await()
+            writeAuditLog(
+                action = "USER_ACCESS_UPDATED",
+                entityType = "users",
+                entityId = targetUid,
+                summary = "تحديث صلاحيات المستخدم إلى role=${role.name}, plan=${planTier.name}, status=$accountStatus",
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

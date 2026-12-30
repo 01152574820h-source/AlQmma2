@@ -85,27 +85,35 @@ private fun isPlainUserDismiss(err: Throwable): Boolean {
 private fun toArabicAuthError(detail: String): String = when {
     detail.contains("ERROR_INVALID_CERT_HASH", ignoreCase = true) ||
         detail.contains("certificate hash", ignoreCase = true) ->
-        "بصمة شهادة توقيع هذه النسخة (SHA-1) غير مسجلة في مشروع Firebase لحزمة com.aistudio.alqimma.qzmpkr [$detail]. أضف SHA-1 وSHA-256 للنسخة المثبّتة في Firebase Console أو ثبّت النسخة الموقّعة بـ debug.keystore.base64."
+        "بصمة شهادة توقيع هذه النسخة (SHA-1) غير مسجلة في مشروع Firebase لحزمة com.aistudio.alqimma.qzmpkr [$detail]. أضف بصمتَي SHA-1 وSHA-256 للنسخة المثبّتة في Firebase Console أو ثبّت النسخة الموقّعة بـ debug.keystore.base64."
     detail.contains("ERROR_USER_DISABLED", ignoreCase = true) ->
         "تم تعطيل هذا الحساب مؤقتاً. تواصل مع فريق دعم القمة [$detail]."
+    detail.contains("ERROR_USER_TOKEN_EXPIRED", ignoreCase = true) ->
+        "انتهت صلاحية الجلسة. اضغط على «تسجيل الدخول بحساب Google» لتجديدها بأمان [$detail]."
+    detail.contains("ERROR_INVALID_CREDENTIAL", ignoreCase = true) ->
+        "تعذّر التحقق من رمز Google ID. تأكد من صحة ضبط الساعة والإنترنت ثم حاول مجدداً [$detail]."
+    detail.contains("ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL", ignoreCase = true) ->
+        "هذا البريد مرتبط بطريقة دخول أخرى في Firebase. تواصل مع الإدارة لتوحيد الدخول [$detail]."
+    detail.contains("ERROR_NETWORK_REQUEST_FAILED", ignoreCase = true) ->
+        "تعذر الاتصال بخوادم Firebase. تأكد من الإنترنت وحاول مرة أخرى [$detail]."
     detail.contains("28444") ||
         detail.contains("DEVELOPER_ERROR", ignoreCase = true) ||
         detail.contains("10:", ignoreCase = true) ||
         detail.contains("16:", ignoreCase = true) ->
-        "خطأ التحقق من بصمة التطبيق (SHA-1) أو إعداد OAuth في Firebase [$detail]. تأكد من تطابق شهادة التوقيع مع Firebase Console أو سجّل الآن بالبريد وكلمة السر."
+        "خطأ التحقق من بصمة التطبيق (SHA-1) أو إعداد OAuth في Firebase [$detail]. تأكد من تطابق شهادة التوقيع مع Firebase Console ثم أعد المحاولة."
     detail.contains("reauth", ignoreCase = true) ||
         detail.contains("cannot find a matching credential", ignoreCase = true) ->
-        "خدمات Google على الجهاز رفضت جلسة الحساب [$detail]. امسح كاش Google Play Services أو استخدم التسجيل بالبريد وكلمة السر بالأسفل."
+        "خدمات Google على الجهاز رفضت جلسة الحساب [$detail]. حدّث Google Play Services أو امسح ذاكرته المؤقتة ثم حاول مجدداً."
     detail.contains("network", ignoreCase = true) ||
         detail.contains("timeout", ignoreCase = true) ->
         "تعذر الاتصال بخوادم Google. تأكد من الإنترنت وحاول مرة أخرى [$detail]."
     detail.contains("NoCredential", ignoreCase = true) ||
         detail.contains("no credential", ignoreCase = true) ->
-        "لا يوجد حساب Google جاهز للربط على الجهاز [$detail]. جرّب زر «إضافة حساب Google» بالأسفل، أو تأكد من تسجيل بصمة SHA-1 لنسخة التطبيق في Firebase."
+        "لا يوجد حساب Google جاهز للربط على الجهاز [$detail]. جرّب زر «إضافة حساب Google» أو تأكد من تسجيل بصمة SHA-1 في Firebase."
     detail.isNotBlank() ->
-        "تعذّر إكمال تسجيل الدخول بحساب Google [$detail]. انسخ الرسالة للدعم أو ادخل بالبريد وكلمة السر."
+        "تعذّر إكمال تسجيل الدخول بحساب Google [$detail]. انسخ الرسالة للدعم وحاول مرة أخرى."
     else ->
-        "تعذّر تسجيل الدخول بحساب Google. يمكنك استخدام التسجيل بالبريد وكلمة السر بالأسفل."
+        "تعذّر تسجيل الدخول بحساب Google. تأكد من اتصال الإنترنت وحاول مرة أخرى."
 }
 
 fun openAddGoogleAccountSettings(context: Context) {
@@ -145,7 +153,7 @@ private suspend fun finishFirebaseGoogleSignIn(
             } else {
                 Log.e(AUTH_TAG, "signInWithCredential completed but currentUser is null")
                 withContext(Dispatchers.Main.immediate) {
-                    onAuthError("اكتمل اختيار الحساب ولكن لم تُحفظ جلسة Firebase. حاول مرة أخرى أو ادخل بالبريد وكلمة السر.")
+                    onAuthError("اكتمل اختيار الحساب ولكن لم تُحفظ جلسة Firebase. تأكد من الإنترنت وحاول مرة أخرى.")
                 }
             }
         } catch (e: FirebaseAuthException) {
@@ -245,7 +253,7 @@ fun onGoogleSignInClicked(
     onAuthCancelled: () -> Unit = {},
 ) {
     if (credentialManager == null) {
-        onAuthError("خدمة تسجيل الدخول بحساب Google غير متاحة حالياً. حدّث Google Play Services أو استخدم التسجيل بالبريد وكلمة السر.")
+        onAuthError("خدمة تسجيل الدخول بحساب Google غير متاحة حالياً. حدّث Google Play Services ثم أعد المحاولة.")
         return
     }
     val activity = context.findActivity() ?: run {
